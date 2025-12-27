@@ -466,7 +466,7 @@ If you're upgrading from an earlier version that didn't require `#{...}` wrapper
 
 For comprehensive examples demonstrating all SpEL features documented on this page, see the test suite:
 
-**[WikiSpelExamplesTest.java](https://github.com/riido-git/locksmith/blob/main/src/test/java/in/riido/locksmith/aspect/WikiSpelExamplesTest.java)**
+**[WikiSpelExamplesTest.java](https://github.com/riido-git/locksmith/blob/main/src/test/java/in/riido/locksmith/aspect/WikiSpELExamplesTest.java)**
 
 This test file contains working examples of:
 - Basic parameter references (`#{#userId}`, `#{#orderId}`)

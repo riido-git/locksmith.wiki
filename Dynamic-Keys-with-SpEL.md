@@ -462,6 +462,29 @@ If you're upgrading from an earlier version that didn't require `#{...}` wrapper
 - ✅ Consistent with Spring's property placeholder syntax
 - ✅ No ambiguity or special escaping needed
 
+## Test Examples
+
+For comprehensive examples demonstrating all SpEL features documented on this page, see the test suite:
+
+**[WikiSpelExamplesTest.java](https://github.com/riido-git/locksmith/blob/main/src/test/java/in/riido/locksmith/aspect/WikiSpelExamplesTest.java)**
+
+This test file contains working examples of:
+- Basic parameter references (`#{#userId}`, `#{#orderId}`)
+- String concatenation (`#{'user-' + #id}`)
+- Object property access (`#{#user.name}`, `#{#order.customer.id}`)
+- Multiple parameter combinations (`#{#tenantId + '-' + #userId}`)
+- Parameter access by position (`#{#p0}`, `#{#a0}`)
+- Method invocations (`#{#email.toLowerCase()}`, `#{#list.size()}`)
+- Conditional expressions (`#{#premium ? 'premium-' + #userId : 'standard-' + #userId}`)
+- Null safety operators (`#{#user.nickname ?: #user.id}`, `#{#order?.customer?.id}`)
+- Collection and array access (`#{#users[0].name}`)
+- Map access (`#{#params['orderId']}`)
+- Static method calls (`#{T(java.lang.String).valueOf(#id)}`)
+- Common patterns (per-user, per-resource, per-tenant locking)
+- Normalized keys (`#{#email.toLowerCase().trim()}`)
+
+Each example in the test suite validates that the SpEL expression correctly resolves to the expected lock key.
+
 ## Next Steps
 
 - [Lock Types](Lock-Types) - Read/Write locks for concurrent access patterns

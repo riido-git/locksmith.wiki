@@ -160,9 +160,9 @@ try {
 
 > **Important:** SpEL expressions must be wrapped in `#{...}` syntax. Without this wrapper, keys are treated as literal strings.
 >
-> - ✅ SpEL: `@DistributedLock(key = "#{#userId}")`
-> - ❌ Literal: `@DistributedLock(key = "#userId")` (evaluates to string "#userId")
-> - ✅ Literal: `@DistributedLock(key = "order#123")` (# is allowed in literals)
+> - SpEL: `@DistributedLock(key = "#{#userId}")`
+> - Literal (wrong): `@DistributedLock(key = "#userId")` (evaluates to string "#userId")
+> - Literal (correct): `@DistributedLock(key = "order#123")` (# is allowed in literals)
 
 ### Causes & Solutions
 

@@ -2,16 +2,16 @@
 
 Locksmith supports Spring Expression Language (SpEL) for creating dynamic lock keys based on method parameters.
 
-## ⚠️ Important: SpEL Syntax
+## Important: SpEL Syntax
 
 **SpEL expressions MUST be wrapped in `#{...}` syntax:**
 
 ```java
-// ✅ Correct - SpEL expression
+// Correct - SpEL expression
 @DistributedLock(key = "#{#userId}")
 public void updateUser(String userId) { }
 
-// ❌ Incorrect - treated as literal string "#userId"
+// Incorrect - treated as literal string "#userId"
 @DistributedLock(key = "#userId")
 public void updateUser(String userId) { }
 ```
@@ -19,7 +19,7 @@ public void updateUser(String userId) { }
 **Literal keys can contain `#` character:**
 
 ```java
-// ✅ These are all literal keys (not SpEL)
+// These are all literal keys (not SpEL)
 @DistributedLock(key = "order#123")       // Literal
 @DistributedLock(key = "task#end")        // Literal
 @DistributedLock(key = "#userId")         // Literal (no #{} wrapper)
@@ -384,13 +384,13 @@ public void process(String value) { }
 ### 1. Always Use `#{...}` for SpEL
 
 ```java
-// ✅ Correct - SpEL will be evaluated
+// Correct - SpEL will be evaluated
 @DistributedLock(key = "#{#userId}")
 
-// ❌ Incorrect - treated as literal "#userId"
+// Incorrect - treated as literal "#userId"
 @DistributedLock(key = "#userId")
 
-// ✅ Correct - literal key (no evaluation needed)
+// Correct - literal key (no evaluation needed)
 @DistributedLock(key = "static-key")
 ```
 
@@ -457,10 +457,10 @@ If you're upgrading from an earlier version that didn't require `#{...}` wrapper
 ```
 
 **Benefits of new syntax:**
-- ✅ Literal keys can contain `#` character (e.g., `order#123`)
-- ✅ Clear distinction between SpEL and literal keys
-- ✅ Consistent with Spring's property placeholder syntax
-- ✅ No ambiguity or special escaping needed
+- Literal keys can contain `#` character (e.g., `order#123`)
+- Clear distinction between SpEL and literal keys
+- Consistent with Spring's property placeholder syntax
+- No ambiguity or special escaping needed
 
 ## Test Examples
 

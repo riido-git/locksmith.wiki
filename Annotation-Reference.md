@@ -32,9 +32,9 @@ The lock identifier. Supports SpEL expressions.
 @DistributedLock(key = "my-lock")
 
 // Dynamic key with SpEL
-@DistributedLock(key = "#userId")
-@DistributedLock(key = "'order-' + #orderId")
-@DistributedLock(key = "#user.id")
+@DistributedLock(key = "#{#userId}")
+@DistributedLock(key = "#{'order-' + #orderId}")
+@DistributedLock(key = "#{#user.id}")
 ```
 
 The final Redis key is: `{keyPrefix}{key}`
@@ -324,7 +324,7 @@ See: [Configuration](Configuration)
 public class OrderService {
 
     @DistributedLock(
-        key = "'order-' + #orderId",
+        key = "#{'order-' + #orderId}",
         type = LockType.REENTRANT,
         mode = LockAcquisitionMode.WAIT_AND_SKIP,
         waitTime = "30s",
@@ -338,7 +338,7 @@ public class OrderService {
     }
 
     // Minimal form with defaults
-    @DistributedLock(key = "'order-' + #orderId")
+    @DistributedLock(key = "#{'order-' + #orderId}")
     public Order processOrderSimple(String orderId) {
         return doProcess(orderId);
     }

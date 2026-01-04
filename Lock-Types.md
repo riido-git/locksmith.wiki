@@ -139,19 +139,19 @@ Combine READ and WRITE locks on the same key for safe concurrent access:
 public class DocumentService {
 
     // Multiple readers allowed
-    @DistributedLock(key = "'doc-' + #docId", type = LockType.READ)
+    @DistributedLock(key = "#{'doc-' + #docId}", type = LockType.READ)
     public Document getDocument(String docId) {
         return documentRepository.findById(docId);
     }
 
     // Exclusive write access
-    @DistributedLock(key = "'doc-' + #docId", type = LockType.WRITE)
+    @DistributedLock(key = "#{'doc-' + #docId}", type = LockType.WRITE)
     public void updateDocument(String docId, Document doc) {
         documentRepository.save(doc);
     }
 
     // Exclusive delete access
-    @DistributedLock(key = "'doc-' + #docId", type = LockType.WRITE)
+    @DistributedLock(key = "#{'doc-' + #docId}", type = LockType.WRITE)
     public void deleteDocument(String docId) {
         documentRepository.delete(docId);
     }
@@ -162,9 +162,9 @@ public class DocumentService {
 
 | Holding / Requesting | READ | WRITE |
 |---------------------|------|-------|
-| None | ✅ Granted | ✅ Granted |
-| READ | ✅ Granted | ❌ Blocked |
-| WRITE | ❌ Blocked | ❌ Blocked |
+| None | Granted | Granted |
+| READ | Granted | Blocked |
+| WRITE | Blocked | Blocked |
 
 ## Real-World Examples
 
@@ -196,13 +196,13 @@ public class ConfigService {
 @Service
 public class InventoryService {
 
-    @DistributedLock(key = "'inventory-' + #productId", type = LockType.READ)
+    @DistributedLock(key = "#{'inventory-' + #productId}", type = LockType.READ)
     public int getStock(String productId) {
         // Concurrent stock checks allowed
         return inventoryRepository.getQuantity(productId);
     }
 
-    @DistributedLock(key = "'inventory-' + #productId", type = LockType.WRITE)
+    @DistributedLock(key = "#{'inventory-' + #productId}", type = LockType.WRITE)
     public void adjustStock(String productId, int delta) {
         // Exclusive access for stock changes
         int current = inventoryRepository.getQuantity(productId);
@@ -217,17 +217,17 @@ public class InventoryService {
 @Service
 public class SessionService {
 
-    @DistributedLock(key = "'session-' + #userId", type = LockType.READ)
+    @DistributedLock(key = "#{'session-' + #userId}", type = LockType.READ)
     public Session getSession(String userId) {
         return sessionStore.get(userId);
     }
 
-    @DistributedLock(key = "'session-' + #userId", type = LockType.WRITE)
+    @DistributedLock(key = "#{'session-' + #userId}", type = LockType.WRITE)
     public void updateSession(String userId, Session session) {
         sessionStore.put(userId, session);
     }
 
-    @DistributedLock(key = "'session-' + #userId", type = LockType.WRITE)
+    @DistributedLock(key = "#{'session-' + #userId}", type = LockType.WRITE)
     public void invalidateSession(String userId) {
         sessionStore.remove(userId);
     }
@@ -254,7 +254,7 @@ public Report generateLargeReport() {
 
 ```java
 @DistributedLock(
-    key = "'resource-' + #id",
+    key = "#{'resource-' + #id}",
     type = LockType.WRITE,
     mode = LockAcquisitionMode.WAIT_AND_SKIP,
     waitTime = "30s"
@@ -285,17 +285,17 @@ All methods accessing the same resource must use the same lock key:
 
 ```java
 // CORRECT - same key
-@DistributedLock(key = "'user-' + #id", type = LockType.READ)
+@DistributedLock(key = "#{'user-' + #id}", type = LockType.READ)
 public User getUser(String id) { }
 
-@DistributedLock(key = "'user-' + #id", type = LockType.WRITE)
+@DistributedLock(key = "#{'user-' + #id}", type = LockType.WRITE)
 public void updateUser(String id, User user) { }
 
 // WRONG - different keys won't synchronize!
-@DistributedLock(key = "'read-user-' + #id", type = LockType.READ)
+@DistributedLock(key = "#{'read-user-' + #id}", type = LockType.READ)
 public User getUser(String id) { }
 
-@DistributedLock(key = "'write-user-' + #id", type = LockType.WRITE)
+@DistributedLock(key = "#{'write-user-' + #id}", type = LockType.WRITE)
 public void updateUser(String id, User user) { }
 ```
 

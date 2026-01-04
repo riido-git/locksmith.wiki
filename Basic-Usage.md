@@ -193,7 +193,7 @@ public class ScheduledTasks {
 public class PaymentController {
 
     @PostMapping("/payments/{orderId}")
-    @DistributedLock(key = "'payment-' + #orderId")
+    @DistributedLock(key = "#{'payment-' + #orderId}")
     public Payment processPayment(@PathVariable String orderId) {
         // Prevents double-processing of the same order
         return paymentService.process(orderId);
@@ -207,7 +207,7 @@ public class PaymentController {
 @Service
 public class FileService {
 
-    @DistributedLock(key = "'file-' + #filename")
+    @DistributedLock(key = "#{'file-' + #filename}")
     public void writeFile(String filename, byte[] content) {
         // Only one instance writes to the file at a time
         Files.write(Path.of(filename), content);

@@ -31,7 +31,7 @@ Locksmith solves this by providing a simple `@DistributedLock` annotation that a
 @Service
 public class PaymentService {
 
-    @DistributedLock(key = "'payment-' + #orderId")
+    @DistributedLock(key = "#{'payment-' + #orderId}")
     public void processPayment(String orderId) {
         // Only one instance processes this order at a time
         // Even if called simultaneously on multiple servers

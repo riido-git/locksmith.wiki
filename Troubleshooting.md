@@ -2,6 +2,8 @@
 
 Common issues and solutions when using Locksmith.
 
+> **Note:** This guide is updated for Locksmith v1.4.3+. For SpEL expression syntax, use `#{...}` wrapper (e.g., `"#{#userId}"`). Earlier versions used a different syntax.
+
 ## Lock Not Acquired
 
 ### Symptom
@@ -111,6 +113,43 @@ public Data fetchFromApi() {
 }
 ```
 
+**4. Control lease expiration behavior**
+
+Choose how to handle lease expiration:
+
+```java
+// Log warning (default)
+@DistributedLock(
+    key = "task",
+    leaseTime = "5m",
+    onLeaseExpired = LeaseExpirationBehavior.LOG_WARNING
+)
+
+// Throw exception if execution exceeds lease time
+@DistributedLock(
+    key = "critical-task",
+    leaseTime = "10m",
+    onLeaseExpired = LeaseExpirationBehavior.THROW_EXCEPTION
+)
+
+// Ignore lease expiration (not recommended)
+@DistributedLock(
+    key = "best-effort",
+    onLeaseExpired = LeaseExpirationBehavior.IGNORE
+)
+```
+
+Handle `LeaseExpiredException`:
+
+```java
+try {
+    service.criticalTask();
+} catch (LeaseExpiredException e) {
+    log.error("Lock expired: {} took {}ms but lease was {}ms",
+        e.getMethodName(), e.getExecutionTimeMs(), e.getLeaseTimeMs());
+}
+```
+
 ---
 
 ## SpEL Expression Errors
@@ -119,29 +158,35 @@ public Data fetchFromApi() {
 
 `SpelEvaluationException` or `IllegalArgumentException`
 
+> **Important:** SpEL expressions must be wrapped in `#{...}` syntax. Without this wrapper, keys are treated as literal strings.
+>
+> - ✅ SpEL: `@DistributedLock(key = "#{#userId}")`
+> - ❌ Literal: `@DistributedLock(key = "#userId")` (evaluates to string "#userId")
+> - ✅ Literal: `@DistributedLock(key = "order#123")` (# is allowed in literals)
+
 ### Causes & Solutions
 
 **1. Null parameter**
 
 ```java
-@DistributedLock(key = "#userId")
+@DistributedLock(key = "#{#userId}")
 public void process(String userId) { }
 
 // Called with: process(null)
-// Error: SpEL expression '#userId' evaluated to null
+// Error: SpEL expression evaluated to null
 ```
 
 Solution: Validate parameters or use null-safe expressions:
 
 ```java
-@DistributedLock(key = "#userId ?: 'default'")
+@DistributedLock(key = "#{#userId ?: 'default'}")
 public void process(String userId) { }
 ```
 
 **2. Invalid property access**
 
 ```java
-@DistributedLock(key = "#user.id")
+@DistributedLock(key = "#{#user.id}")
 public void process(User user) { }
 
 // If User doesn't have getId() method
@@ -153,11 +198,11 @@ Solution: Verify property exists and is accessible.
 **3. Syntax error**
 
 ```java
-// Wrong - missing quotes around literal
-@DistributedLock(key = "user- + #id")
-
-// Correct
+// Wrong - missing #{...} wrapper for SpEL
 @DistributedLock(key = "'user-' + #id")
+
+// Correct - SpEL expressions must be wrapped in #{...}
+@DistributedLock(key = "#{'user-' + #id}")
 ```
 
 ---
@@ -293,6 +338,57 @@ public void task() { }
 
 ---
 
+## Read/Write Lock Issues
+
+### Symptom
+
+Read/write locks not working as expected - readers blocking each other or writers not blocking readers.
+
+### Causes & Solutions
+
+**1. Using different keys for read and write operations**
+
+```java
+// Wrong - different keys won't coordinate
+@DistributedLock(key = "read-data", type = LockType.READ)
+public Data read() { }
+
+@DistributedLock(key = "write-data", type = LockType.WRITE)
+public void write(Data data) { }
+
+// Correct - same key ensures coordination
+@DistributedLock(key = "data", type = LockType.READ)
+public Data read() { }
+
+@DistributedLock(key = "data", type = LockType.WRITE)
+public void write(Data data) { }
+```
+
+**2. Forgetting to specify lock type**
+
+```java
+// Wrong - defaults to REENTRANT, blocks all access
+@DistributedLock(key = "data")  // type = LockType.REENTRANT (default)
+public Data read() { }
+
+// Correct - specify READ type for concurrent reads
+@DistributedLock(key = "data", type = LockType.READ)
+public Data read() { }
+```
+
+**3. Using dynamic keys with read/write locks**
+
+```java
+// Ensure both read and write operations resolve to the same key
+@DistributedLock(key = "#{'doc-' + #docId}", type = LockType.READ)
+public Doc read(String docId) { }
+
+@DistributedLock(key = "#{'doc-' + #docId}", type = LockType.WRITE)
+public void write(String docId, Doc doc) { }
+```
+
+---
+
 ## Debug Logging
 
 Enable debug logs to troubleshoot:
@@ -340,29 +436,36 @@ redis-cli DEL "lock:my-task"
 
 ```java
 // Wrong
-@DistributedLock(key = "'read-' + #docId")
+@DistributedLock(key = "#{'read-' + #docId}")
 public Doc read(String docId) { }
 
-@DistributedLock(key = "'write-' + #docId")
+@DistributedLock(key = "#{'write-' + #docId}")
 public void write(String docId, Doc doc) { }
 
 // Correct - same key for same resource
-@DistributedLock(key = "'doc-' + #docId", type = LockType.READ)
+@DistributedLock(key = "#{'doc-' + #docId}", type = LockType.READ)
 public Doc read(String docId) { }
 
-@DistributedLock(key = "'doc-' + #docId", type = LockType.WRITE)
+@DistributedLock(key = "#{'doc-' + #docId}", type = LockType.WRITE)
 public void write(String docId, Doc doc) { }
 ```
 
-### 2. Forgetting SpEL quotes
+### 2. Forgetting #{...} wrapper for SpEL expressions
 
 ```java
-// Wrong - treated as SpEL variable
-@DistributedLock(key = "my-task")  // This works (no special chars)
-@DistributedLock(key = "task-123") // Error! 123 is parsed as number
+// Literal keys (no SpEL evaluation) - these all work fine
+@DistributedLock(key = "my-task")
+@DistributedLock(key = "task-123")
+@DistributedLock(key = "order#456")  // # is allowed in literal keys
 
-// Correct
-@DistributedLock(key = "'task-123'")
+// SpEL expressions - MUST be wrapped in #{...}
+@DistributedLock(key = "#{#userId}")           // Correct
+@DistributedLock(key = "#userId")              // Wrong - treated as literal "#userId"
+
+@DistributedLock(key = "#{'user-' + #id}")    // Correct
+@DistributedLock(key = "'user-' + #id")        // Wrong - treated as literal "'user-' + #id"
+
+// Remember: Only keys wrapped in #{...} are evaluated as SpEL expressions
 ```
 
 ### 3. Not handling exceptions

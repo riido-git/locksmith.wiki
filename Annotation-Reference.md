@@ -14,7 +14,7 @@ The main annotation for distributed locking.
 public @interface DistributedLock {
     String key();
     LockType type() default LockType.REENTRANT;
-    LockAcquisitionMode mode() default LockAcquisitionMode.SKIP_IMMEDIATELY;
+    AcquisitionMode mode() default AcquisitionMode.SKIP_IMMEDIATELY;
     String leaseTime() default "";
     String waitTime() default "";
     boolean autoRenew() default false;
@@ -82,12 +82,12 @@ How to handle lock acquisition.
 
 ```java
 // Fail immediately
-@DistributedLock(key = "task", mode = LockAcquisitionMode.SKIP_IMMEDIATELY)
+@DistributedLock(key = "task", mode = AcquisitionMode.SKIP_IMMEDIATELY)
 
 // Wait then fail
 @DistributedLock(
     key = "task",
-    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    mode = AcquisitionMode.WAIT_AND_SKIP,
     waitTime = "30s"
 )
 ```
@@ -132,7 +132,7 @@ How long to wait in `WAIT_AND_SKIP` mode.
 ```java
 @DistributedLock(
     key = "task",
-    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    mode = AcquisitionMode.WAIT_AND_SKIP,
     waitTime = "30s"
 )
 ```
@@ -215,7 +215,7 @@ Annotation for permit-based concurrency control.
 public @interface DistributedSemaphore {
     String key();
     int permits() default 1;
-    LockAcquisitionMode mode() default LockAcquisitionMode.SKIP_IMMEDIATELY;
+    AcquisitionMode mode() default AcquisitionMode.SKIP_IMMEDIATELY;
     String leaseTime() default "";
     String waitTime() default "";
     Class<? extends SemaphoreSkipHandler> skipHandler() default SemaphoreThrowExceptionHandler.class;
@@ -269,13 +269,13 @@ How to handle permit acquisition.
 
 ```java
 // Fail immediately
-@DistributedSemaphore(key = "pool", permits = 5, mode = LockAcquisitionMode.SKIP_IMMEDIATELY)
+@DistributedSemaphore(key = "pool", permits = 5, mode = AcquisitionMode.SKIP_IMMEDIATELY)
 
 // Wait then fail
 @DistributedSemaphore(
     key = "pool",
     permits = 5,
-    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    mode = AcquisitionMode.WAIT_AND_SKIP,
     waitTime = "30s"
 )
 ```
@@ -314,7 +314,7 @@ How long to wait in `WAIT_AND_SKIP` mode.
 @DistributedSemaphore(
     key = "pool",
     permits = 5,
-    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    mode = AcquisitionMode.WAIT_AND_SKIP,
     waitTime = "30s"
 )
 ```
@@ -375,12 +375,12 @@ public enum LockType {
 }
 ```
 
-### LockAcquisitionMode
+### AcquisitionMode
 
 Used by both `@DistributedLock` and `@DistributedSemaphore`.
 
 ```java
-public enum LockAcquisitionMode {
+public enum AcquisitionMode {
     SKIP_IMMEDIATELY,  // Fail instantly if locked/no permit
     WAIT_AND_SKIP      // Wait up to waitTime
 }
@@ -572,7 +572,7 @@ public class OrderService {
     @DistributedLock(
         key = "#{'order-' + #orderId}",
         type = LockType.REENTRANT,
-        mode = LockAcquisitionMode.WAIT_AND_SKIP,
+        mode = AcquisitionMode.WAIT_AND_SKIP,
         waitTime = "30s",
         leaseTime = "10m",
         skipHandler = ThrowExceptionHandler.class,
@@ -600,7 +600,7 @@ public class ApiService {
     @DistributedSemaphore(
         key = "#{'api-' + #region}",
         permits = 10,
-        mode = LockAcquisitionMode.WAIT_AND_SKIP,
+        mode = AcquisitionMode.WAIT_AND_SKIP,
         waitTime = "30s",
         leaseTime = "5m",
         skipHandler = SemaphoreThrowExceptionHandler.class,

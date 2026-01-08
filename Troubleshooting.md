@@ -24,7 +24,7 @@ This is normal behavior. The lock is working correctly.
 // Option 1: Wait for lock
 @DistributedLock(
     key = "task",
-    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    mode = AcquisitionMode.WAIT_AND_SKIP,
     waitTime = "30s"
 )
 
@@ -205,7 +205,7 @@ This is normal behavior. The semaphore is working correctly.
 @DistributedSemaphore(
     key = "pool",
     permits = 5,
-    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    mode = AcquisitionMode.WAIT_AND_SKIP,
     waitTime = "30s"
 )
 

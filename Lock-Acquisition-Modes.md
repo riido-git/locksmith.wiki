@@ -20,7 +20,7 @@ public void accessResource() {
 }
 
 // Explicit declaration
-@DistributedLock(key = "resource", mode = LockAcquisitionMode.SKIP_IMMEDIATELY)
+@DistributedLock(key = "resource", mode = AcquisitionMode.SKIP_IMMEDIATELY)
 public void accessResource() { }
 ```
 
@@ -53,7 +53,7 @@ This mode waits for the lock to become available before giving up:
 ```java
 @DistributedLock(
     key = "resource",
-    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    mode = AcquisitionMode.WAIT_AND_SKIP,
     waitTime = "30s"
 )
 public void accessResource() {
@@ -128,14 +128,14 @@ locksmith:
 // Use global default (60s)
 @DistributedLock(
     key = "resource",
-    mode = LockAcquisitionMode.WAIT_AND_SKIP
+    mode = AcquisitionMode.WAIT_AND_SKIP
 )
 public void method1() { }
 
 // Override to 30 seconds
 @DistributedLock(
     key = "resource",
-    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    mode = AcquisitionMode.WAIT_AND_SKIP,
     waitTime = "30s"
 )
 public void method2() { }
@@ -143,7 +143,7 @@ public void method2() { }
 // Override to 5 minutes
 @DistributedLock(
     key = "resource",
-    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    mode = AcquisitionMode.WAIT_AND_SKIP,
     waitTime = "5m"
 )
 public void method3() { }
@@ -157,7 +157,7 @@ Both modes work with any skip handler:
 // Wait then throw exception
 @DistributedLock(
     key = "critical",
-    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    mode = AcquisitionMode.WAIT_AND_SKIP,
     waitTime = "30s"
 )  // Throws LockNotAcquiredException after 30s
 public void critical() { }
@@ -165,7 +165,7 @@ public void critical() { }
 // Wait then return null
 @DistributedLock(
     key = "optional",
-    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    mode = AcquisitionMode.WAIT_AND_SKIP,
     waitTime = "5s",
     skipHandler = ReturnDefaultHandler.class
 )
@@ -174,7 +174,7 @@ public String optional() { }
 // Wait then custom handling
 @DistributedLock(
     key = "fallback",
-    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    mode = AcquisitionMode.WAIT_AND_SKIP,
     waitTime = "10s",
     skipHandler = FallbackHandler.class
 )
@@ -192,7 +192,7 @@ public class PaymentService {
     // Critical: wait for lock, fail if timeout
     @DistributedLock(
         key = "'payment-' + #orderId",
-        mode = LockAcquisitionMode.WAIT_AND_SKIP,
+        mode = AcquisitionMode.WAIT_AND_SKIP,
         waitTime = "30s"
     )
     public PaymentResult processPayment(String orderId, BigDecimal amount) {
@@ -211,7 +211,7 @@ public class CacheService {
     // Non-critical: skip immediately
     @DistributedLock(
         key = "cache-refresh",
-        mode = LockAcquisitionMode.SKIP_IMMEDIATELY,
+        mode = AcquisitionMode.SKIP_IMMEDIATELY,
         skipHandler = ReturnDefaultHandler.class
     )
     public void refreshCache() {
@@ -230,7 +230,7 @@ public class ReportService {
     // User-facing: wait reasonable time
     @DistributedLock(
         key = "'report-' + #reportType",
-        mode = LockAcquisitionMode.WAIT_AND_SKIP,
+        mode = AcquisitionMode.WAIT_AND_SKIP,
         waitTime = "2m"
     )
     public Report generateReport(String reportType) {
@@ -250,7 +250,7 @@ public class ScheduledJobs {
     @Scheduled(cron = "0 */5 * * * *")  // Every 5 minutes
     @DistributedLock(
         key = "metrics-collection",
-        mode = LockAcquisitionMode.SKIP_IMMEDIATELY,
+        mode = AcquisitionMode.SKIP_IMMEDIATELY,
         skipHandler = ReturnDefaultHandler.class
     )
     public void collectMetrics() {
@@ -290,7 +290,7 @@ If a thread is interrupted while waiting for a lock:
 ```java
 @DistributedLock(
     key = "resource",
-    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    mode = AcquisitionMode.WAIT_AND_SKIP,
     waitTime = "30s"
 )
 public void interruptibleTask() {

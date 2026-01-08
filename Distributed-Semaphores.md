@@ -179,7 +179,7 @@ Use `WAIT_AND_SKIP` mode to wait for an available permit before giving up:
 @DistributedSemaphore(
     key = "resource-pool",
     permits = 10,
-    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    mode = AcquisitionMode.WAIT_AND_SKIP,
     waitTime = "30s"
 )
 public void accessResourcePool() {

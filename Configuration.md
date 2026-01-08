@@ -201,7 +201,7 @@ public void task2() { }
 // Override wait time
 @DistributedLock(
     key = "task3",
-    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    mode = AcquisitionMode.WAIT_AND_SKIP,
     waitTime = "2m"
 )
 public void task3() { }
@@ -222,7 +222,7 @@ public void pool2() { }
 @DistributedSemaphore(
     key = "pool3",
     permits = 3,
-    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    mode = AcquisitionMode.WAIT_AND_SKIP,
     waitTime = "2m"
 )
 public void pool3() { }

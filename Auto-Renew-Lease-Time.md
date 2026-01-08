@@ -172,7 +172,7 @@ These work normally with `autoRenew`. You can still use `WAIT_AND_SKIP` mode:
 @DistributedLock(
     key = "resource",
     autoRenew = true,
-    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    mode = AcquisitionMode.WAIT_AND_SKIP,
     waitTime = "30s"
 )
 public void accessResource() {

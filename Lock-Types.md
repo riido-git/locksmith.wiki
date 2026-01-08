@@ -256,7 +256,7 @@ public Report generateLargeReport() {
 @DistributedLock(
     key = "#{'resource-' + #id}",
     type = LockType.WRITE,
-    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    mode = AcquisitionMode.WAIT_AND_SKIP,
     waitTime = "30s"
 )
 public void updateResource(String id, Data data) {

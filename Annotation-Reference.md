@@ -1,6 +1,8 @@
 # Annotation Reference
 
-Complete reference for `@DistributedLock` and related types.
+Complete reference for `@DistributedLock`, `@DistributedSemaphore`, and related types.
+
+---
 
 ## @DistributedLock
 
@@ -21,9 +23,9 @@ public @interface DistributedLock {
 }
 ```
 
-## Attributes
+### Lock Attributes
 
-### key (required)
+#### key (required)
 
 The lock identifier. Supports SpEL expressions.
 
@@ -37,7 +39,7 @@ The lock identifier. Supports SpEL expressions.
 @DistributedLock(key = "#{#user.id}")
 ```
 
-The final Redis key is: `{keyPrefix}{key}`
+The final Redis key is: `{locksmith.lock.key-prefix}{key}`
 
 | Config Prefix | Annotation Key | Redis Key |
 |---------------|----------------|-----------|
@@ -49,7 +51,7 @@ See: [Dynamic Keys with SpEL](Dynamic-Keys-with-SpEL)
 
 ---
 
-### type
+#### type
 
 The type of lock to acquire.
 
@@ -69,7 +71,7 @@ See: [Lock Types](Lock-Types)
 
 ---
 
-### mode
+#### mode
 
 How to handle lock acquisition.
 
@@ -94,7 +96,7 @@ See: [Lock Acquisition Modes](Lock-Acquisition-Modes)
 
 ---
 
-### leaseTime
+#### leaseTime
 
 How long the lock is held before auto-release.
 
@@ -118,7 +120,7 @@ Duration formats:
 
 ---
 
-### waitTime
+#### waitTime
 
 How long to wait in `WAIT_AND_SKIP` mode.
 
@@ -139,7 +141,7 @@ Only effective when `mode = WAIT_AND_SKIP`.
 
 ---
 
-### autoRenew
+#### autoRenew
 
 Enable automatic lease renewal via Redisson's watchdog.
 
@@ -161,7 +163,7 @@ See: [Auto-Renew Lease Time](Auto-Renew-Lease-Time)
 
 ---
 
-### skipHandler
+#### skipHandler
 
 Handler invoked when lock acquisition fails.
 
@@ -181,7 +183,7 @@ See: [Skip Handlers](Skip-Handlers)
 
 ---
 
-### onLeaseExpired
+#### onLeaseExpired
 
 Behavior when execution exceeds lease time.
 
@@ -203,6 +205,164 @@ See: [Lease Expiration Detection](Lease-Expiration-Detection)
 
 ---
 
+## @DistributedSemaphore
+
+Annotation for permit-based concurrency control.
+
+```java
+@Target(ElementType.METHOD)
+@Retention(RetentionPolicy.RUNTIME)
+public @interface DistributedSemaphore {
+    String key();
+    int permits() default 1;
+    LockAcquisitionMode mode() default LockAcquisitionMode.SKIP_IMMEDIATELY;
+    String leaseTime() default "";
+    String waitTime() default "";
+    Class<? extends SemaphoreSkipHandler> skipHandler() default SemaphoreThrowExceptionHandler.class;
+    LeaseExpirationBehavior onLeaseExpired() default LeaseExpirationBehavior.LOG_WARNING;
+}
+```
+
+### Semaphore Attributes
+
+#### key (required)
+
+The semaphore identifier. Supports SpEL expressions.
+
+```java
+// Static key
+@DistributedSemaphore(key = "api-pool", permits = 5)
+
+// Dynamic key with SpEL
+@DistributedSemaphore(key = "#{#userId}", permits = 3)
+@DistributedSemaphore(key = "#{'tenant-' + #tenantId}", permits = 10)
+```
+
+The final Redis key is: `{locksmith.semaphore.key-prefix}{key}`
+
+See: [Dynamic Keys with SpEL](Dynamic-Keys-with-SpEL)
+
+---
+
+#### permits (required)
+
+Maximum number of concurrent executions allowed.
+
+```java
+@DistributedSemaphore(key = "pool", permits = 5)   // 5 concurrent
+@DistributedSemaphore(key = "pool", permits = 10)  // 10 concurrent
+@DistributedSemaphore(key = "pool", permits = 1)   // 1 concurrent (like a lock)
+```
+
+> **Important:** Must be a positive integer. When the same key is used across multiple methods, the `permits` value must be consistent.
+
+---
+
+#### mode
+
+How to handle permit acquisition.
+
+| Value | Description |
+|-------|-------------|
+| `SKIP_IMMEDIATELY` | Fail instantly if no permit available (default) |
+| `WAIT_AND_SKIP` | Wait up to `waitTime` before failing |
+
+```java
+// Fail immediately
+@DistributedSemaphore(key = "pool", permits = 5, mode = LockAcquisitionMode.SKIP_IMMEDIATELY)
+
+// Wait then fail
+@DistributedSemaphore(
+    key = "pool",
+    permits = 5,
+    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    waitTime = "30s"
+)
+```
+
+See: [Lock Acquisition Modes](Lock-Acquisition-Modes)
+
+---
+
+#### leaseTime
+
+How long a permit is held before auto-release.
+
+| Value | Meaning |
+|-------|---------|
+| `""` (empty) | Use global config (default) |
+| Duration string | Override for this method |
+
+```java
+@DistributedSemaphore(key = "pool", permits = 5)                    // Uses config default
+@DistributedSemaphore(key = "pool", permits = 5, leaseTime = "5m")  // 5 minutes
+@DistributedSemaphore(key = "pool", permits = 5, leaseTime = "30s") // 30 seconds
+```
+
+---
+
+#### waitTime
+
+How long to wait in `WAIT_AND_SKIP` mode.
+
+| Value | Meaning |
+|-------|---------|
+| `""` (empty) | Use global config (default) |
+| Duration string | Override for this method |
+
+```java
+@DistributedSemaphore(
+    key = "pool",
+    permits = 5,
+    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    waitTime = "30s"
+)
+```
+
+Only effective when `mode = WAIT_AND_SKIP`.
+
+---
+
+#### skipHandler
+
+Handler invoked when permit acquisition fails.
+
+| Value | Description |
+|-------|-------------|
+| `SemaphoreThrowExceptionHandler.class` | Throw `SemaphoreNotAcquiredException` (default) |
+| `SemaphoreReturnDefaultHandler.class` | Return null/0/false |
+| Custom class | Your implementation |
+
+```java
+@DistributedSemaphore(key = "pool", permits = 5)  // Throws exception
+@DistributedSemaphore(key = "pool", permits = 5, skipHandler = SemaphoreReturnDefaultHandler.class)
+@DistributedSemaphore(key = "pool", permits = 5, skipHandler = MySemaphoreHandler.class)
+```
+
+See: [Skip Handlers](Skip-Handlers)
+
+---
+
+#### onLeaseExpired
+
+Behavior when execution exceeds lease time.
+
+| Value | Description |
+|-------|-------------|
+| `LOG_WARNING` | Log a warning message (default) |
+| `THROW_EXCEPTION` | Throw `SemaphoreLeaseExpiredException` |
+| `IGNORE` | Silently ignore |
+
+```java
+@DistributedSemaphore(key = "pool", permits = 5, onLeaseExpired = LeaseExpirationBehavior.LOG_WARNING)
+@DistributedSemaphore(key = "pool", permits = 5, onLeaseExpired = LeaseExpirationBehavior.THROW_EXCEPTION)
+@DistributedSemaphore(key = "pool", permits = 5, onLeaseExpired = LeaseExpirationBehavior.IGNORE)
+```
+
+See: [Lease Expiration Detection](Lease-Expiration-Detection)
+
+---
+
 ## Enums
 
 ### LockType
@@ -217,19 +377,23 @@ public enum LockType {
 
 ### LockAcquisitionMode
 
+Used by both `@DistributedLock` and `@DistributedSemaphore`.
+
 ```java
 public enum LockAcquisitionMode {
-    SKIP_IMMEDIATELY,  // Fail instantly if locked
+    SKIP_IMMEDIATELY,  // Fail instantly if locked/no permit
     WAIT_AND_SKIP      // Wait up to waitTime
 }
 ```
 
 ### LeaseExpirationBehavior
 
+Used by both `@DistributedLock` and `@DistributedSemaphore`.
+
 ```java
 public enum LeaseExpirationBehavior {
     LOG_WARNING,     // Log warning message
-    THROW_EXCEPTION, // Throw LeaseExpiredException
+    THROW_EXCEPTION, // Throw LeaseExpiredException/SemaphoreLeaseExpiredException
     IGNORE           // Do nothing
 }
 ```
@@ -264,6 +428,32 @@ public record LockContext(
 ) { }
 ```
 
+### SemaphoreSkipHandler
+
+```java
+public interface SemaphoreSkipHandler {
+    /**
+     * Handle permit acquisition failure.
+     *
+     * @param context Information about the semaphore and method
+     * @return Value to return from the method, or throw exception
+     */
+    Object handle(SemaphoreContext context);
+}
+```
+
+### SemaphoreContext
+
+```java
+public record SemaphoreContext(
+    String semaphoreKey,  // Full Redis key
+    String methodName,    // Formatted method name
+    Method method,        // Reflection Method object
+    Object[] args,        // Method arguments
+    Class<?> returnType   // Method return type
+) { }
+```
+
 ---
 
 ## Exceptions
@@ -281,7 +471,7 @@ public class LockNotAcquiredException extends RuntimeException {
 
 ### LeaseExpiredException
 
-Thrown when `onLeaseExpired = THROW_EXCEPTION` and execution exceeds lease time.
+Thrown when `onLeaseExpired = THROW_EXCEPTION` and lock execution exceeds lease time.
 
 ```java
 public class LeaseExpiredException extends RuntimeException {
@@ -292,15 +482,62 @@ public class LeaseExpiredException extends RuntimeException {
 }
 ```
 
+### SemaphoreNotAcquiredException
+
+Thrown by `SemaphoreThrowExceptionHandler` when permit acquisition fails.
+
+```java
+public class SemaphoreNotAcquiredException extends RuntimeException {
+    public String getSemaphoreKey() { }
+    public String getMethodName() { }
+}
+```
+
+### SemaphoreLeaseExpiredException
+
+Thrown when `onLeaseExpired = THROW_EXCEPTION` and semaphore execution exceeds lease time.
+
+```java
+public class SemaphoreLeaseExpiredException extends RuntimeException {
+    public String getSemaphoreKey() { }
+    public String getMethodName() { }
+    public long getLeaseTimeMs() { }
+    public long getExecutionTimeMs() { }
+}
+```
+
+### SemaphoreConfigurationException
+
+Thrown when semaphore configuration is invalid (e.g., same key with different permits).
+
+```java
+public class SemaphoreConfigurationException extends RuntimeException {
+    public String getSemaphoreKey() { }
+}
+```
+
 ---
 
 ## Configuration Properties
 
 ```java
 public record LocksmithProperties(
+    LockProperties lock,
+    SemaphoreProperties semaphore
+) { }
+
+public record LockProperties(
     Duration leaseTime,  // Default: 10 minutes
     Duration waitTime,   // Default: 60 seconds
-    String keyPrefix     // Default: "lock:"
+    String keyPrefix,    // Default: "lock:"
+    Boolean debug        // Default: false
+) { }
+
+public record SemaphoreProperties(
+    Duration leaseTime,  // Default: 5 minutes
+    Duration waitTime,   // Default: 60 seconds
+    String keyPrefix,    // Default: "semaphore:"
+    Boolean debug        // Default: false
 ) { }
 ```
 
@@ -308,16 +545,25 @@ YAML configuration:
 
 ```yaml
 locksmith:
-  lease-time: 10m
-  wait-time: 60s
-  key-prefix: "lock:"
+  lock:
+    lease-time: 10m
+    wait-time: 60s
+    key-prefix: "lock:"
+    debug: false
+  semaphore:
+    lease-time: 5m
+    wait-time: 60s
+    key-prefix: "semaphore:"
+    debug: false
 ```
 
 See: [Configuration](Configuration)
 
 ---
 
-## Complete Example
+## Complete Examples
+
+### Lock Example
 
 ```java
 @Service
@@ -341,6 +587,34 @@ public class OrderService {
     @DistributedLock(key = "#{'order-' + #orderId}")
     public Order processOrderSimple(String orderId) {
         return doProcess(orderId);
+    }
+}
+```
+
+### Semaphore Example
+
+```java
+@Service
+public class ApiService {
+
+    @DistributedSemaphore(
+        key = "#{'api-' + #region}",
+        permits = 10,
+        mode = LockAcquisitionMode.WAIT_AND_SKIP,
+        waitTime = "30s",
+        leaseTime = "5m",
+        skipHandler = SemaphoreThrowExceptionHandler.class,
+        onLeaseExpired = LeaseExpirationBehavior.LOG_WARNING
+    )
+    public Response callApi(String region) {
+        // Call with all options specified
+        return doApiCall(region);
+    }
+
+    // Minimal form with defaults
+    @DistributedSemaphore(key = "api-pool", permits = 5)
+    public Response callApiSimple() {
+        return doApiCall("default");
     }
 }
 ```

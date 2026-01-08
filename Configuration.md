@@ -1,6 +1,6 @@
 # Configuration
 
-Locksmith requires a Redis connection and supports customization of default lock behavior.
+Locksmith requires a Redis connection and supports customization of default behavior for both locks and semaphores.
 
 ## Redis Connection
 
@@ -98,32 +98,59 @@ singleServerConfig:
 
 ## Locksmith Properties
 
-Configure default lock behavior in `application.properties` or `application.yml`:
+Configure default behavior in `application.properties` or `application.yml`. Locksmith v2.0 uses a nested structure for separate lock and semaphore configuration.
 
 ### application.yml
 
 ```yaml
 locksmith:
-  lease-time: 10m      # Default lock duration
-  wait-time: 60s       # Default wait time for WAIT_AND_SKIP mode
-  key-prefix: "lock:"  # Prefix for all Redis lock keys
+  lock:
+    lease-time: 10m       # Default lock duration
+    wait-time: 60s        # Default wait time for WAIT_AND_SKIP mode
+    key-prefix: "lock:"   # Prefix for all lock keys in Redis
+    debug: false          # Enable debug logging
+  semaphore:
+    lease-time: 5m        # Default permit lease duration
+    wait-time: 60s        # Default wait time for WAIT_AND_SKIP mode
+    key-prefix: "semaphore:"  # Prefix for all semaphore keys in Redis
+    debug: false          # Enable debug logging
 ```
 
 ### application.properties
 
 ```properties
-locksmith.lease-time=10m
-locksmith.wait-time=60s
-locksmith.key-prefix=lock:
+# Lock configuration
+locksmith.lock.lease-time=10m
+locksmith.lock.wait-time=60s
+locksmith.lock.key-prefix=lock:
+locksmith.lock.debug=false
+
+# Semaphore configuration
+locksmith.semaphore.lease-time=5m
+locksmith.semaphore.wait-time=60s
+locksmith.semaphore.key-prefix=semaphore:
+locksmith.semaphore.debug=false
 ```
 
 ## Property Reference
 
+### Lock Properties
+
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `locksmith.lease-time` | Duration | `10m` | How long a lock is held before auto-release |
-| `locksmith.wait-time` | Duration | `60s` | How long to wait in WAIT_AND_SKIP mode |
-| `locksmith.key-prefix` | String | `lock:` | Prefix added to all lock keys in Redis |
+| `locksmith.lock.lease-time` | Duration | `10m` | How long a lock is held before auto-release |
+| `locksmith.lock.wait-time` | Duration | `60s` | How long to wait in WAIT_AND_SKIP mode |
+| `locksmith.lock.key-prefix` | String | `lock:` | Prefix added to all lock keys in Redis |
+| `locksmith.lock.debug` | Boolean | `false` | Enable detailed debug logging |
+
+### Semaphore Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `locksmith.semaphore.lease-time` | Duration | `5m` | How long a permit is held before auto-release |
+| `locksmith.semaphore.wait-time` | Duration | `60s` | How long to wait in WAIT_AND_SKIP mode |
+| `locksmith.semaphore.key-prefix` | String | `semaphore:` | Prefix added to all semaphore keys in Redis |
+| `locksmith.semaphore.debug` | Boolean | `false` | Enable detailed debug logging |
 
 ## Duration Format
 
@@ -133,8 +160,11 @@ Locksmith supports multiple duration formats:
 
 ```yaml
 locksmith:
-  lease-time: 30s      # 30 seconds
-  wait-time: 5m        # 5 minutes
+  lock:
+    lease-time: 30s      # 30 seconds
+    wait-time: 5m        # 5 minutes
+  semaphore:
+    lease-time: 2m       # 2 minutes
 ```
 
 | Unit | Example | Description |
@@ -148,13 +178,16 @@ locksmith:
 
 ```yaml
 locksmith:
-  lease-time: PT10M    # 10 minutes
-  wait-time: PT30S     # 30 seconds
+  lock:
+    lease-time: PT10M    # 10 minutes
+    wait-time: PT30S     # 30 seconds
 ```
 
 ## Per-Method Override
 
 You can override defaults on individual methods:
+
+### Locks
 
 ```java
 // Uses global defaults
@@ -174,36 +207,66 @@ public void task2() { }
 public void task3() { }
 ```
 
+### Semaphores
+
+```java
+// Uses global defaults
+@DistributedSemaphore(key = "pool1", permits = 5)
+public void pool1() { }
+
+// Override lease time
+@DistributedSemaphore(key = "pool2", permits = 10, leaseTime = "30m")
+public void pool2() { }
+
+// Override wait time
+@DistributedSemaphore(
+    key = "pool3",
+    permits = 3,
+    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    waitTime = "2m"
+)
+public void pool3() { }
+```
+
 ## Key Prefix Strategy
 
-The `key-prefix` is prepended to all lock keys:
+Prefixes are prepended to all keys:
 
 ```yaml
 locksmith:
-  key-prefix: "myapp:lock:"
+  lock:
+    key-prefix: "myapp:lock:"
+  semaphore:
+    key-prefix: "myapp:sem:"
 ```
 
 With this config:
 - `@DistributedLock(key = "task")` → Redis key: `myapp:lock:task`
-- `@DistributedLock(key = "user-123")` → Redis key: `myapp:lock:user-123`
+- `@DistributedSemaphore(key = "pool", permits = 5)` → Redis key: `myapp:sem:pool`
 
 ### Multi-Environment Setup
 
-Use different prefixes per environment to prevent lock conflicts:
+Use different prefixes per environment to prevent conflicts:
 
 ```yaml
 # application-dev.yml
 locksmith:
-  key-prefix: "dev:lock:"
+  lock:
+    key-prefix: "dev:lock:"
+  semaphore:
+    key-prefix: "dev:sem:"
 
 # application-prod.yml
 locksmith:
-  key-prefix: "prod:lock:"
+  lock:
+    key-prefix: "prod:lock:"
+  semaphore:
+    key-prefix: "prod:sem:"
 ```
 
 ## Redisson Watchdog Configuration
 
-For [auto-renew](Auto-Renew-Lease-Time) feature, you can configure Redisson's watchdog:
+For [auto-renew](Auto-Renew-Lease-Time) feature (locks only), you can configure Redisson's watchdog:
 
 ```java
 @Bean
@@ -218,15 +281,43 @@ public RedissonClient redissonClient() {
 
 The watchdog renews locks every `lockWatchdogTimeout / 3` (~10 seconds by default).
 
+## Debug Mode
+
+Enable debug logging for detailed operation information:
+
+```yaml
+locksmith:
+  lock:
+    debug: true
+  semaphore:
+    debug: true
+```
+
+Debug output includes:
+- Key resolution details
+- Acquisition attempts and results
+- Timing information
+- Release confirmations
+
+You can also enable Spring's debug logging:
+
+```yaml
+logging:
+  level:
+    in.riido.locksmith: DEBUG
+    org.redisson: DEBUG
+```
+
 ## Validation
 
 Locksmith validates configuration at startup:
 
 | Property | Validation | Fallback |
 |----------|------------|----------|
-| `lease-time` | Must be positive | 10 minutes |
+| `lease-time` | Must be positive | 10m (locks), 5m (semaphores) |
 | `wait-time` | Must be non-negative | 60 seconds |
-| `key-prefix` | Must not be blank | `lock:` |
+| `key-prefix` | Must not be blank | `lock:` or `semaphore:` |
+| `debug` | Must be boolean | `false` |
 
 Invalid values are logged as warnings and replaced with defaults:
 
@@ -243,13 +334,20 @@ spring:
     name: my-service
 
 locksmith:
-  lease-time: 15m
-  wait-time: 30s
-  key-prefix: "my-service:lock:"
+  lock:
+    lease-time: 15m
+    wait-time: 30s
+    key-prefix: "my-service:lock:"
+    debug: false
+  semaphore:
+    lease-time: 10m
+    wait-time: 30s
+    key-prefix: "my-service:sem:"
+    debug: false
 
 logging:
   level:
-    in.riido.locksmith: DEBUG  # Enable debug logging
+    in.riido.locksmith: INFO
 ```
 
 ```java
@@ -269,7 +367,33 @@ public class RedisConfig {
 }
 ```
 
+## Migration from v1.x
+
+If upgrading from Locksmith v1.x, update your configuration:
+
+**Before (v1.x):**
+```yaml
+locksmith:
+  lease-time: 10m
+  wait-time: 60s
+  key-prefix: "lock:"
+```
+
+**After (v2.0):**
+```yaml
+locksmith:
+  lock:
+    lease-time: 10m
+    wait-time: 60s
+    key-prefix: "lock:"
+  semaphore:
+    lease-time: 5m
+    wait-time: 60s
+    key-prefix: "semaphore:"
+```
+
 ## Next Steps
 
-- [Basic Usage](Basic-Usage) - Start using distributed locks
+- [Distributed Locks](Distributed-Locks) - Start using distributed locks
+- [Distributed Semaphores](Distributed-Semaphores) - Start using distributed semaphores
 - [Annotation Reference](Annotation-Reference) - All annotation options

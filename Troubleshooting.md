@@ -2,15 +2,19 @@
 
 Common issues and solutions when using Locksmith.
 
-> **Note:** This guide is updated for Locksmith v1.4.3+. For SpEL expression syntax, use `#{...}` wrapper (e.g., `"#{#userId}"`). Earlier versions used a different syntax.
+> **Note:** This guide is updated for Locksmith v2.0+. Configuration now uses nested structure (`locksmith.lock.*` and `locksmith.semaphore.*`). For SpEL expression syntax, use `#{...}` wrapper.
 
-## Lock Not Acquired
+---
 
-### Symptom
+## Lock Issues
+
+### Lock Not Acquired
+
+#### Symptom
 
 `LockNotAcquiredException` thrown unexpectedly.
 
-### Causes & Solutions
+#### Causes & Solutions
 
 **1. Another instance holds the lock**
 
@@ -39,8 +43,8 @@ try {
 
 Lock will auto-release after lease time expires.
 
-```java
-// Check lock TTL in Redis
+```bash
+# Check lock TTL in Redis
 redis-cli TTL "lock:my-task"
 ```
 
@@ -48,7 +52,8 @@ Reduce lease time if this happens frequently:
 
 ```yaml
 locksmith:
-  lease-time: 5m  # Shorter lease
+  lock:
+    lease-time: 5m  # Shorter lease
 ```
 
 **3. Key collision**
@@ -73,13 +78,13 @@ public void deleteUser() { }
 
 ---
 
-## Lock Expires During Execution
+### Lock Expires During Execution
 
-### Symptom
+#### Symptom
 
 Warning: "Lock lease may have expired during execution"
 
-### Causes & Solutions
+#### Causes & Solutions
 
 **1. Lease time too short**
 
@@ -139,34 +144,225 @@ Choose how to handle lease expiration:
 )
 ```
 
-Handle `LeaseExpiredException`:
+---
+
+### Read/Write Lock Issues
+
+#### Symptom
+
+Read/write locks not working as expected.
+
+#### Causes & Solutions
+
+**1. Using different keys for read and write operations**
 
 ```java
-try {
-    service.criticalTask();
-} catch (LeaseExpiredException e) {
-    log.error("Lock expired: {} took {}ms but lease was {}ms",
-        e.getMethodName(), e.getExecutionTimeMs(), e.getLeaseTimeMs());
-}
+// Wrong - different keys won't coordinate
+@DistributedLock(key = "read-data", type = LockType.READ)
+public Data read() { }
+
+@DistributedLock(key = "write-data", type = LockType.WRITE)
+public void write(Data data) { }
+
+// Correct - same key ensures coordination
+@DistributedLock(key = "data", type = LockType.READ)
+public Data read() { }
+
+@DistributedLock(key = "data", type = LockType.WRITE)
+public void write(Data data) { }
+```
+
+**2. Forgetting to specify lock type**
+
+```java
+// Wrong - defaults to REENTRANT, blocks all access
+@DistributedLock(key = "data")  // type = LockType.REENTRANT (default)
+public Data read() { }
+
+// Correct - specify READ type for concurrent reads
+@DistributedLock(key = "data", type = LockType.READ)
+public Data read() { }
 ```
 
 ---
 
-## SpEL Expression Errors
+## Semaphore Issues
 
-### Symptom
+### Permit Not Acquired
+
+#### Symptom
+
+`SemaphoreNotAcquiredException` thrown unexpectedly.
+
+#### Causes & Solutions
+
+**1. All permits are in use**
+
+This is normal behavior. The semaphore is working correctly.
+
+```java
+// Option 1: Wait for permit
+@DistributedSemaphore(
+    key = "pool",
+    permits = 5,
+    mode = LockAcquisitionMode.WAIT_AND_SKIP,
+    waitTime = "30s"
+)
+
+// Option 2: Skip silently
+@DistributedSemaphore(
+    key = "pool",
+    permits = 5,
+    skipHandler = SemaphoreReturnDefaultHandler.class
+)
+
+// Option 3: Handle exception
+try {
+    service.task();
+} catch (SemaphoreNotAcquiredException e) {
+    // Retry later or return cached value
+}
+```
+
+**2. Permits too low for workload**
+
+Increase permit count:
+
+```java
+@DistributedSemaphore(key = "pool", permits = 10)  // Increase from 5
+```
+
+> **Note:** Changing permits requires deleting the existing semaphore in Redis. See "Changing Permit Count" below.
+
+---
+
+### Permit Count Mismatch
+
+#### Symptom
+
+Warning: "Semaphore exists with X permits, but this instance configured Y permits"
+
+#### Cause
+
+The first server to use a semaphore key sets its permit count. Later deployments with different permit counts see this warning.
+
+#### Solution
+
+To change the permit count:
+
+1. Delete the semaphore keys in Redis:
+
+```bash
+redis-cli DEL "semaphore:my-pool"
+redis-cli DEL "semaphore:my-pool:meta"
+```
+
+2. Redeploy all instances with the new permit count
+
+---
+
+### Permit Expires During Execution
+
+#### Symptom
+
+Warning: "Semaphore permit lease may have expired during execution"
+
+More concurrent executions than expected.
+
+#### Causes & Solutions
+
+**1. Lease time too short**
+
+Increase lease time:
+
+```java
+@DistributedSemaphore(key = "pool", permits = 5, leaseTime = "30m")
+```
+
+Or configure globally:
+
+```yaml
+locksmith:
+  semaphore:
+    lease-time: 30m
+```
+
+**2. Method takes longer than expected**
+
+Add timeouts to external calls or increase lease time.
+
+**3. Control lease expiration behavior**
+
+```java
+@DistributedSemaphore(
+    key = "critical-task",
+    permits = 5,
+    leaseTime = "10m",
+    onLeaseExpired = LeaseExpirationBehavior.THROW_EXCEPTION
+)
+```
+
+---
+
+### SemaphoreConfigurationException
+
+#### Symptom
+
+`SemaphoreConfigurationException: Semaphore key 'X' is used with inconsistent permits`
+
+#### Cause
+
+The same semaphore key is used with different permit values within the same codebase:
+
+```java
+// Wrong - same key, different permits
+@DistributedSemaphore(key = "api-pool", permits = 5)
+public void method1() { }
+
+@DistributedSemaphore(key = "api-pool", permits = 10)  // Throws exception!
+public void method2() { }
+```
+
+#### Solution
+
+Ensure all usages of the same key have the same permit count:
+
+```java
+// Correct - same key, same permits
+@DistributedSemaphore(key = "api-pool", permits = 5)
+public void method1() { }
+
+@DistributedSemaphore(key = "api-pool", permits = 5)
+public void method2() { }
+```
+
+---
+
+## Common Issues
+
+### SpEL Expression Errors
+
+#### Symptom
 
 `SpelEvaluationException` or `IllegalArgumentException`
 
 > **Important:** SpEL expressions must be wrapped in `#{...}` syntax. Without this wrapper, keys are treated as literal strings.
->
-> - SpEL: `@DistributedLock(key = "#{#userId}")`
-> - Literal (wrong): `@DistributedLock(key = "#userId")` (evaluates to string "#userId")
-> - Literal (correct): `@DistributedLock(key = "order#123")` (# is allowed in literals)
 
-### Causes & Solutions
+#### Causes & Solutions
 
-**1. Null parameter**
+**1. Missing #{...} wrapper**
+
+```java
+// Wrong - missing wrapper, treated as literal
+@DistributedLock(key = "#userId")            // Key is literally "#userId"
+@DistributedSemaphore(key = "'user-' + #id", permits = 5)  // Key is literally "'user-' + #id"
+
+// Correct - SpEL expressions must be wrapped
+@DistributedLock(key = "#{#userId}")
+@DistributedSemaphore(key = "#{'user-' + #id}", permits = 5)
+```
+
+**2. Null parameter**
 
 ```java
 @DistributedLock(key = "#{#userId}")
@@ -183,7 +379,7 @@ Solution: Validate parameters or use null-safe expressions:
 public void process(String userId) { }
 ```
 
-**2. Invalid property access**
+**3. Invalid property access**
 
 ```java
 @DistributedLock(key = "#{#user.id}")
@@ -195,25 +391,15 @@ public void process(User user) { }
 
 Solution: Verify property exists and is accessible.
 
-**3. Syntax error**
-
-```java
-// Wrong - missing #{...} wrapper for SpEL
-@DistributedLock(key = "'user-' + #id")
-
-// Correct - SpEL expressions must be wrapped in #{...}
-@DistributedLock(key = "#{'user-' + #id}")
-```
-
 ---
 
-## Redis Connection Issues
+### Redis Connection Issues
 
-### Symptom
+#### Symptom
 
 `RedisConnectionException` or timeouts
 
-### Causes & Solutions
+#### Causes & Solutions
 
 **1. Redis not running**
 
@@ -236,15 +422,7 @@ public RedissonClient redissonClient() {
 }
 ```
 
-**3. Network issues**
-
-Check connectivity:
-
-```bash
-telnet redis-host 6379
-```
-
-**4. Connection pool exhausted**
+**3. Connection pool exhausted**
 
 Increase pool size:
 
@@ -256,13 +434,13 @@ config.useSingleServer()
 
 ---
 
-## Aspect Not Working
+### Aspect Not Working
 
-### Symptom
+#### Symptom
 
-Method executes without acquiring lock.
+Method executes without acquiring lock/permit.
 
-### Causes & Solutions
+#### Causes & Solutions
 
 **1. Missing AspectJ dependency**
 
@@ -290,7 +468,7 @@ public class MyService {
 }
 ```
 
-Solution: Inject self or use `AopContext`:
+Solution: Inject self:
 
 ```java
 @Service
@@ -338,57 +516,6 @@ public void task() { }
 
 ---
 
-## Read/Write Lock Issues
-
-### Symptom
-
-Read/write locks not working as expected - readers blocking each other or writers not blocking readers.
-
-### Causes & Solutions
-
-**1. Using different keys for read and write operations**
-
-```java
-// Wrong - different keys won't coordinate
-@DistributedLock(key = "read-data", type = LockType.READ)
-public Data read() { }
-
-@DistributedLock(key = "write-data", type = LockType.WRITE)
-public void write(Data data) { }
-
-// Correct - same key ensures coordination
-@DistributedLock(key = "data", type = LockType.READ)
-public Data read() { }
-
-@DistributedLock(key = "data", type = LockType.WRITE)
-public void write(Data data) { }
-```
-
-**2. Forgetting to specify lock type**
-
-```java
-// Wrong - defaults to REENTRANT, blocks all access
-@DistributedLock(key = "data")  // type = LockType.REENTRANT (default)
-public Data read() { }
-
-// Correct - specify READ type for concurrent reads
-@DistributedLock(key = "data", type = LockType.READ)
-public Data read() { }
-```
-
-**3. Using dynamic keys with read/write locks**
-
-```java
-// Ensure both read and write operations resolve to the same key
-@DistributedLock(key = "#{'doc-' + #docId}", type = LockType.READ)
-public Doc read(String docId) { }
-
-@DistributedLock(key = "#{'doc-' + #docId}", type = LockType.WRITE)
-public void write(String docId, Doc doc) { }
-```
-
----
-
 ## Debug Logging
 
 Enable debug logs to troubleshoot:
@@ -400,19 +527,35 @@ logging:
     org.redisson: DEBUG
 ```
 
+Or enable Locksmith's debug mode:
+
+```yaml
+locksmith:
+  lock:
+    debug: true
+  semaphore:
+    debug: true
+```
+
 You'll see:
 
 ```
 DEBUG Attempting to acquire lock [lock:my-task] for [MyService.myMethod]
 DEBUG Lock [lock:my-task] acquired for [MyService.myMethod]
 DEBUG Lock [lock:my-task] released for [MyService.myMethod]
+
+DEBUG Acquiring permit from [semaphore:my-pool] for [MyService.myMethod] - permits=5
+DEBUG Permit [abc123] acquired from [semaphore:my-pool] for [MyService.myMethod]
+DEBUG Permit [abc123] released from [semaphore:my-pool] for [MyService.myMethod]
 ```
 
 ---
 
 ## Redis Inspection
 
-Check locks directly in Redis:
+Check locks and semaphores directly in Redis:
+
+### Locks
 
 ```bash
 # List all locks
@@ -428,18 +571,51 @@ redis-cli TTL "lock:my-task"
 redis-cli DEL "lock:my-task"
 ```
 
+### Semaphores
+
+```bash
+# List all semaphores
+redis-cli KEYS "semaphore:*"
+
+# Check semaphore metadata (permit count)
+redis-cli GET "semaphore:my-pool:meta"
+
+# Check available permits
+redis-cli ZCARD "semaphore:my-pool"
+
+# Delete semaphore (use carefully!)
+redis-cli DEL "semaphore:my-pool"
+redis-cli DEL "semaphore:my-pool:meta"
+```
+
 ---
 
 ## Common Mistakes
 
-### 1. Different keys for same resource
+### 1. Forgetting #{...} wrapper for SpEL
 
 ```java
-// Wrong
-@DistributedLock(key = "#{'read-' + #docId}")
+// Literal keys (no SpEL evaluation) - these all work fine
+@DistributedLock(key = "my-task")
+@DistributedSemaphore(key = "my-pool", permits = 5)
+@DistributedLock(key = "order#456")  // # is allowed in literal keys
+
+// SpEL expressions - MUST be wrapped in #{...}
+@DistributedLock(key = "#{#userId}")           // Correct
+@DistributedLock(key = "#userId")              // Wrong - treated as literal
+
+@DistributedSemaphore(key = "#{'user-' + #id}", permits = 3)  // Correct
+@DistributedSemaphore(key = "'user-' + #id", permits = 3)     // Wrong - treated as literal
+```
+
+### 2. Different keys for same resource
+
+```java
+// Wrong - different keys won't coordinate
+@DistributedLock(key = "#{'read-' + #docId}", type = LockType.READ)
 public Doc read(String docId) { }
 
-@DistributedLock(key = "#{'write-' + #docId}")
+@DistributedLock(key = "#{'write-' + #docId}", type = LockType.WRITE)
 public void write(String docId, Doc doc) { }
 
 // Correct - same key for same resource
@@ -450,25 +626,25 @@ public Doc read(String docId) { }
 public void write(String docId, Doc doc) { }
 ```
 
-### 2. Forgetting #{...} wrapper for SpEL expressions
+### 3. Inconsistent semaphore permits
 
 ```java
-// Literal keys (no SpEL evaluation) - these all work fine
-@DistributedLock(key = "my-task")
-@DistributedLock(key = "task-123")
-@DistributedLock(key = "order#456")  // # is allowed in literal keys
+// Wrong - same key, different permits
+@DistributedSemaphore(key = "api", permits = 5)
+public void method1() { }
 
-// SpEL expressions - MUST be wrapped in #{...}
-@DistributedLock(key = "#{#userId}")           // Correct
-@DistributedLock(key = "#userId")              // Wrong - treated as literal "#userId"
+@DistributedSemaphore(key = "api", permits = 10)  // SemaphoreConfigurationException!
+public void method2() { }
 
-@DistributedLock(key = "#{'user-' + #id}")    // Correct
-@DistributedLock(key = "'user-' + #id")        // Wrong - treated as literal "'user-' + #id"
+// Correct - same key, same permits
+@DistributedSemaphore(key = "api", permits = 5)
+public void method1() { }
 
-// Remember: Only keys wrapped in #{...} are evaluated as SpEL expressions
+@DistributedSemaphore(key = "api", permits = 5)
+public void method2() { }
 ```
 
-### 3. Not handling exceptions
+### 4. Not handling exceptions
 
 ```java
 // Silent failure - user never knows
@@ -486,14 +662,17 @@ public class LoggingHandler implements LockSkipHandler {
 }
 ```
 
-### 4. Too long lease time
+### 5. Too long lease time
 
 ```java
 // Bad - crashed instance blocks for 1 hour
 @DistributedLock(key = "task", leaseTime = "1h")
 
-// Better - use auto-renew for long tasks
+// Better - use auto-renew for long tasks (locks only)
 @DistributedLock(key = "task", autoRenew = true)
+
+// For semaphores - set appropriate lease time
+@DistributedSemaphore(key = "pool", permits = 5, leaseTime = "10m")
 ```
 
 ---

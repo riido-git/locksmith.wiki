@@ -1,41 +1,45 @@
 # Skip Handlers
 
-Skip handlers define what happens when a lock cannot be acquired. Locksmith provides built-in handlers and supports custom implementations.
+Skip handlers define what happens when a lock or semaphore permit cannot be acquired. Locksmith provides built-in handlers and supports custom implementations for both locks and semaphores.
 
 ## How It Works
 
-When lock acquisition fails:
+When acquisition fails:
 
-1. Locksmith creates a `LockContext` with method details
+1. Locksmith creates a context object (`LockContext` or `SemaphoreContext`) with method details
 2. The configured skip handler's `handle()` method is invoked
 3. The handler returns a value (or throws an exception)
 4. That value becomes the method's return value
 
 ```
-Lock Acquisition Failed
-         │
-         ▼
-   ┌─────────────┐
-   │ LockContext │
-   │ - lockKey   │
-   │ - method    │
-   │ - args      │
-   │ - returnType│
-   └─────────────┘
-         │
-         ▼
-   ┌─────────────┐
-   │ SkipHandler │
-   │  .handle()  │
-   └─────────────┘
-         │
-         ▼
-   Return Value or Exception
+Acquisition Failed
+       │
+       ▼
+ ┌─────────────┐
+ │   Context   │
+ │ - key       │
+ │ - method    │
+ │ - args      │
+ │ - returnType│
+ └─────────────┘
+       │
+       ▼
+ ┌─────────────┐
+ │ SkipHandler │
+ │  .handle()  │
+ └─────────────┘
+       │
+       ▼
+ Return Value or Exception
 ```
 
-## Built-in Handlers
+---
 
-### ThrowExceptionHandler (Default)
+## Lock Skip Handlers
+
+### Built-in Lock Handlers
+
+#### ThrowExceptionHandler (Default)
 
 Throws `LockNotAcquiredException`:
 
@@ -59,7 +63,7 @@ try {
 }
 ```
 
-### ReturnDefaultHandler
+#### ReturnDefaultHandler
 
 Returns type-appropriate default values:
 
@@ -86,25 +90,9 @@ Default values by type:
 | `char` / `Character` | `'\0'` |
 | `void` | `null` |
 
-Examples:
+### LockContext
 
-```java
-@DistributedLock(key = "task", skipHandler = ReturnDefaultHandler.class)
-public List<User> getUsers() { }  // Returns null
-
-@DistributedLock(key = "task", skipHandler = ReturnDefaultHandler.class)
-public int getCount() { }  // Returns 0
-
-@DistributedLock(key = "task", skipHandler = ReturnDefaultHandler.class)
-public boolean isEnabled() { }  // Returns false
-
-@DistributedLock(key = "task", skipHandler = ReturnDefaultHandler.class)
-public void process() { }  // Returns null (void)
-```
-
-## LockContext
-
-The context passed to skip handlers:
+The context passed to lock skip handlers:
 
 ```java
 public record LockContext(
@@ -116,7 +104,7 @@ public record LockContext(
 ) { }
 ```
 
-## Custom Skip Handlers
+### Custom Lock Skip Handlers
 
 Implement `LockSkipHandler` for custom behavior:
 
@@ -126,7 +114,7 @@ public interface LockSkipHandler {
 }
 ```
 
-### Example: Fallback Value
+#### Example: Fallback Value
 
 ```java
 public class FallbackValueHandler implements LockSkipHandler {
@@ -150,28 +138,7 @@ public List<User> getUsers() {
 // If lock not acquired: returns empty list instead of null
 ```
 
-### Example: Cached Value
-
-```java
-public class CachedValueHandler implements LockSkipHandler {
-
-    private final Cache cache;
-
-    public CachedValueHandler(Cache cache) {
-        this.cache = cache;
-    }
-
-    @Override
-    public Object handle(LockContext context) {
-        String cacheKey = context.lockKey();
-        return cache.get(cacheKey);
-    }
-}
-```
-
-> **Note:** Custom handlers are instantiated via reflection using a no-arg constructor. For dependency injection, see "Spring Integration" below.
-
-### Example: Alerting
+#### Example: Alerting
 
 ```java
 public class AlertingHandler implements LockSkipHandler {
@@ -194,24 +161,175 @@ public class AlertingHandler implements LockSkipHandler {
 }
 ```
 
-### Example: Retry with Delay
+---
+
+## Semaphore Skip Handlers
+
+### Built-in Semaphore Handlers
+
+#### SemaphoreThrowExceptionHandler (Default)
+
+Throws `SemaphoreNotAcquiredException`:
 
 ```java
-public class RetryHandler implements LockSkipHandler {
+@DistributedSemaphore(key = "pool", permits = 5)  // Uses SemaphoreThrowExceptionHandler by default
+public void task() { }
 
-    @Override
-    public Object handle(LockContext context) {
-        throw new RetryableException("Lock not acquired, retry later");
-    }
-}
-
-// Used with @Retryable
-@Retryable(value = RetryableException.class, maxAttempts = 3, backoff = @Backoff(delay = 1000))
-@DistributedLock(key = "task", skipHandler = RetryHandler.class)
+// Equivalent to:
+@DistributedSemaphore(key = "pool", permits = 5, skipHandler = SemaphoreThrowExceptionHandler.class)
 public void task() { }
 ```
 
-### Example: Method-Specific Logic
+Calling code must handle the exception:
+
+```java
+try {
+    service.task();
+} catch (SemaphoreNotAcquiredException e) {
+    log.warn("No permit available: {}", e.getSemaphoreKey());
+    // Retry, return cached value, etc.
+}
+```
+
+#### SemaphoreReturnDefaultHandler
+
+Returns type-appropriate default values (same as `ReturnDefaultHandler`):
+
+```java
+@DistributedSemaphore(key = "pool", permits = 5, skipHandler = SemaphoreReturnDefaultHandler.class)
+public String getData() {
+    return fetchData();
+}
+// If no permit available: returns null
+```
+
+### SemaphoreContext
+
+The context passed to semaphore skip handlers:
+
+```java
+public record SemaphoreContext(
+    String semaphoreKey, // Full Redis key: "semaphore:my-pool"
+    String methodName,   // Formatted: "MyService.myMethod"
+    Method method,       // java.lang.reflect.Method
+    Object[] args,       // Method arguments
+    Class<?> returnType  // Method return type
+) { }
+```
+
+### Custom Semaphore Skip Handlers
+
+Implement `SemaphoreSkipHandler` for custom behavior:
+
+```java
+public interface SemaphoreSkipHandler {
+    Object handle(SemaphoreContext context);
+}
+```
+
+#### Example: Rate Limit Response
+
+```java
+public class RateLimitHandler implements SemaphoreSkipHandler {
+
+    @Override
+    public Object handle(SemaphoreContext context) {
+        log.warn("Rate limited: {} for method {}",
+            context.semaphoreKey(), context.methodName());
+
+        // Return a rate limit response
+        return new ApiResponse(429, "Too Many Requests");
+    }
+}
+
+@DistributedSemaphore(key = "api-calls", permits = 10, skipHandler = RateLimitHandler.class)
+public ApiResponse callExternalApi() {
+    return httpClient.get("/data");
+}
+```
+
+#### Example: Queue for Later
+
+```java
+public class QueueSemaphoreHandler implements SemaphoreSkipHandler {
+
+    private final Queue<Runnable> retryQueue;
+
+    public QueueSemaphoreHandler() {
+        this.retryQueue = new ConcurrentLinkedQueue<>();
+    }
+
+    @Override
+    public Object handle(SemaphoreContext context) {
+        log.info("No permit available, queuing {} for later", context.methodName());
+
+        // Queue the operation for later
+        retryQueue.add(() -> {
+            // Re-invoke logic here
+        });
+
+        return null;
+    }
+}
+```
+
+---
+
+## Real-World Patterns
+
+### Pattern: Graceful Degradation
+
+Works for both locks and semaphores:
+
+```java
+public class GracefulDegradationHandler implements LockSkipHandler {
+
+    @Override
+    public Object handle(LockContext context) {
+        log.info("Gracefully degrading {} due to lock contention",
+            context.methodName());
+
+        // Return stale data, cached value, or partial result
+        return getStaleData(context);
+    }
+
+    private Object getStaleData(LockContext context) {
+        // Implementation
+        return null;
+    }
+}
+```
+
+### Pattern: Circuit Breaker Integration
+
+```java
+public class CircuitBreakerHandler implements SemaphoreSkipHandler {
+
+    private final CircuitBreaker circuitBreaker;
+
+    public CircuitBreakerHandler() {
+        this.circuitBreaker = CircuitBreaker.ofDefaults("api-circuit");
+    }
+
+    @Override
+    public Object handle(SemaphoreContext context) {
+        // Trip circuit breaker after repeated failures
+        circuitBreaker.recordFailure();
+
+        if (circuitBreaker.isOpen()) {
+            return getFallback(context);
+        }
+
+        throw new SemaphoreNotAcquiredException(context.semaphoreKey(), context.methodName());
+    }
+
+    private Object getFallback(SemaphoreContext context) {
+        return null;
+    }
+}
+```
+
+### Pattern: Method-Specific Logic
 
 ```java
 public class SmartHandler implements LockSkipHandler {
@@ -235,17 +353,17 @@ public class SmartHandler implements LockSkipHandler {
 }
 ```
 
-### Example: Using Method Arguments
+### Pattern: Using Method Arguments
 
 ```java
-public class ArgumentAwareHandler implements LockSkipHandler {
+public class ArgumentAwareHandler implements SemaphoreSkipHandler {
 
     @Override
-    public Object handle(LockContext context) {
+    public Object handle(SemaphoreContext context) {
         Object[] args = context.args();
 
         if (args.length > 0 && args[0] instanceof String userId) {
-            log.warn("Could not acquire lock for user: {}", userId);
+            log.warn("Could not acquire permit for user: {}", userId);
             return getCachedUserData(userId);
         }
 
@@ -258,6 +376,8 @@ public class ArgumentAwareHandler implements LockSkipHandler {
     }
 }
 ```
+
+---
 
 ## Spring Integration
 
@@ -286,80 +406,18 @@ public class SpringAwareHandler implements LockSkipHandler {
 
 > **Current Limitation:** Locksmith instantiates handlers via reflection. For Spring integration, create a static holder or use a lookup pattern.
 
-## Real-World Patterns
-
-### Pattern: Graceful Degradation
-
-```java
-public class GracefulDegradationHandler implements LockSkipHandler {
-
-    @Override
-    public Object handle(LockContext context) {
-        log.info("Gracefully degrading {} due to lock contention",
-            context.methodName());
-
-        // Return stale data, cached value, or partial result
-        return getStaleData(context);
-    }
-
-    private Object getStaleData(LockContext context) {
-        // Implementation
-        return null;
-    }
-}
-```
-
-### Pattern: Circuit Breaker Integration
-
-```java
-public class CircuitBreakerHandler implements LockSkipHandler {
-
-    private final CircuitBreaker circuitBreaker;
-
-    @Override
-    public Object handle(LockContext context) {
-        // Trip circuit breaker after repeated failures
-        circuitBreaker.recordFailure();
-
-        if (circuitBreaker.isOpen()) {
-            return getFallback(context);
-        }
-
-        throw new LockNotAcquiredException(context.lockKey(), context.methodName());
-    }
-}
-```
-
-### Pattern: Queue for Later
-
-```java
-public class QueueForLaterHandler implements LockSkipHandler {
-
-    private final Queue<Runnable> retryQueue;
-
-    @Override
-    public Object handle(LockContext context) {
-        // Queue the operation for later retry
-        retryQueue.add(() -> {
-            // Re-invoke the method
-        });
-
-        log.info("Queued {} for later execution", context.methodName());
-        return null;
-    }
-}
-```
+---
 
 ## Best Practices
 
 ### 1. Choose Handler Based on Use Case
 
-| Scenario | Handler |
-|----------|---------|
-| Critical operations | `ThrowExceptionHandler` |
-| Scheduled jobs | `ReturnDefaultHandler` |
-| User-facing with fallback | Custom handler |
-| Monitoring required | Custom handler with metrics |
+| Scenario | Lock Handler | Semaphore Handler |
+|----------|--------------|-------------------|
+| Critical operations | `ThrowExceptionHandler` | `SemaphoreThrowExceptionHandler` |
+| Scheduled jobs | `ReturnDefaultHandler` | `SemaphoreReturnDefaultHandler` |
+| User-facing with fallback | Custom handler | Custom handler |
+| Monitoring required | Custom handler with metrics | Custom handler with metrics |
 
 ### 2. Keep Handlers Fast
 
@@ -404,6 +462,35 @@ public Object handle(LockContext context) {
     return null;
 }
 ```
+
+### 5. Be Thread-Safe
+
+Handlers are cached and reused. Do not store state in instance variables:
+
+```java
+// Bad - not thread-safe
+public class BadHandler implements LockSkipHandler {
+    private int counter = 0;  // Don't do this!
+
+    @Override
+    public Object handle(LockContext context) {
+        counter++;  // Race condition!
+        return null;
+    }
+}
+
+// Good - thread-safe
+public class GoodHandler implements LockSkipHandler {
+
+    @Override
+    public Object handle(LockContext context) {
+        // Use local variables or thread-safe structures
+        return null;
+    }
+}
+```
+
+---
 
 ## Next Steps
 

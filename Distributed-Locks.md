@@ -1,6 +1,38 @@
-# Basic Usage
+# Distributed Locks
 
-This guide covers the fundamentals of using Locksmith in your Spring Boot application.
+This guide covers the fundamentals of using `@DistributedLock` for exclusive access control across multiple servers.
+
+## What is a Distributed Lock?
+
+A distributed lock ensures only one instance can execute a method at a time, even across multiple servers:
+
+```
+┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
+│   Instance A    │     │   Instance B    │     │   Instance C    │
+│                 │     │                 │     │                 │
+│ processPayment()│     │ processPayment()│     │ processPayment()│
+│       │         │     │       │         │     │       │         │
+│       ▼         │     │       ▼         │     │       ▼         │
+│  Try Lock ──────┼─────┼───────┼─────────┼─────┼───────┼         │
+└────────┼────────┘     └───────┼─────────┘     └───────┼─────────┘
+         │                      │                       │
+         ▼                      ▼                       ▼
+    ┌─────────────────────────────────────────────────────────┐
+    │                         Redis                           │
+    │                                                         │
+    │   Lock: payment-order123                                │
+    │   Holder: Instance A                                    │
+    │   TTL: 10 minutes                                       │
+    │                                                         │
+    └─────────────────────────────────────────────────────────┘
+         │                      │                       │
+         ▼                      ▼                       ▼
+    ┌─────────┐           ┌─────────┐             ┌─────────┐
+    │ACQUIRED │           │ DENIED  │             │ DENIED  │
+    │Execute  │           │ Skip or │             │ Skip or │
+    │ Method  │           │  Wait   │             │  Wait   │
+    └─────────┘           └─────────┘             └─────────┘
+```
 
 ## Your First Lock
 
@@ -230,6 +262,19 @@ public class CacheService {
     }
 }
 ```
+
+## Advanced Features
+
+Locksmith provides advanced lock features for complex scenarios:
+
+| Feature | Description | Guide |
+|---------|-------------|-------|
+| Dynamic Keys | Use SpEL for runtime key resolution | [Dynamic Keys with SpEL](Dynamic-Keys-with-SpEL) |
+| Lock Types | Reentrant, Read, and Write locks | [Lock Types](Lock-Types) |
+| Wait Mode | Wait for lock instead of failing immediately | [Lock Acquisition Modes](Lock-Acquisition-Modes) |
+| Auto-Renew | Automatic lease extension for long tasks | [Auto-Renew Lease Time](Auto-Renew-Lease-Time) |
+| Lease Detection | Detect methods exceeding lease duration | [Lease Expiration Detection](Lease-Expiration-Detection) |
+| Skip Handlers | Custom logic when lock acquisition fails | [Skip Handlers](Skip-Handlers) |
 
 ## What's Next
 

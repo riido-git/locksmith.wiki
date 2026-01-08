@@ -10,7 +10,7 @@ Add the Locksmith starter to your `pom.xml`:
 <dependency>
     <groupId>in.riido</groupId>
     <artifactId>locksmith-spring-boot-starter</artifactId>
-    <version>1.3.0</version>
+    <version>2.0.0</version>
 </dependency>
 ```
 
@@ -40,7 +40,7 @@ Locksmith requires Redisson and AspectJ. Add these to your project:
 For Gradle projects, add to your `build.gradle`:
 
 ```groovy
-implementation 'in.riido:locksmith-spring-boot-starter:1.3.0'
+implementation 'in.riido:locksmith-spring-boot-starter:2.0.0'
 implementation 'org.redisson:redisson:4.0.0'
 implementation 'org.aspectj:aspectjweaver'
 ```
@@ -48,7 +48,7 @@ implementation 'org.aspectj:aspectjweaver'
 Or in Kotlin DSL (`build.gradle.kts`):
 
 ```kotlin
-implementation("in.riido:locksmith-spring-boot-starter:1.3.0")
+implementation("in.riido:locksmith-spring-boot-starter:2.0.0")
 implementation("org.redisson:redisson:4.0.0")
 implementation("org.aspectj:aspectjweaver")
 ```
@@ -90,7 +90,7 @@ Here's a complete example with all dependencies:
         <dependency>
             <groupId>in.riido</groupId>
             <artifactId>locksmith-spring-boot-starter</artifactId>
-            <version>1.3.0</version>
+            <version>2.0.0</version>
         </dependency>
 
         <!-- Redisson (required) -->
@@ -126,17 +126,46 @@ public class MyApplication {
 When you start your application, you should see in the logs:
 
 ```
-INFO  Initializing locksmith with properties: LocksmithProperties[leaseTime=PT10M, waitTime=PT1M, keyPrefix='lock:']
+INFO  Initializing locksmith with properties: LocksmithProperties[lock=LockProperties[leaseTime=PT10M, ...], semaphore=SemaphoreProperties[leaseTime=PT5M, ...]]
 ```
 
 ## Compatibility Matrix
 
 | Locksmith | Spring Boot | Java | Redisson |
 |-----------|-------------|------|----------|
+| 2.0.x     | 4.0.x       | 17+  | 4.0.x    |
+| 1.4.x     | 4.0.x       | 17+  | 4.0.x    |
 | 1.3.x     | 4.0.x       | 17+  | 4.0.x    |
-| 1.2.x     | 4.0.x       | 17+  | 4.0.x    |
+
+## Migration from v1.x
+
+If upgrading from Locksmith v1.x, note these configuration changes:
+
+**Before (v1.x):**
+```yaml
+locksmith:
+  lease-time: 10m
+  wait-time: 60s
+  key-prefix: "lock:"
+```
+
+**After (v2.0):**
+```yaml
+locksmith:
+  lock:
+    lease-time: 10m
+    wait-time: 60s
+    key-prefix: "lock:"
+  semaphore:
+    lease-time: 5m
+    wait-time: 60s
+    key-prefix: "semaphore:"
+```
+
+See [Configuration](Configuration) for complete details.
 
 ## Next Steps
 
 1. [Configure Redis connection](Configuration)
-2. [Add your first lock](Basic-Usage)
+2. [Add your first distributed lock](Distributed-Locks)
+3. [Add your first distributed semaphore](Distributed-Semaphores)

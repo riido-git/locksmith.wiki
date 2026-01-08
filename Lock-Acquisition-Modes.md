@@ -119,7 +119,10 @@ Set in `application.yml`:
 
 ```yaml
 locksmith:
-  wait-time: 60s  # Default wait time
+  lock:
+    wait-time: 60s  # Default wait time for locks
+  semaphore:
+    wait-time: 60s  # Default wait time for semaphores
 ```
 
 ### Per-Method Override

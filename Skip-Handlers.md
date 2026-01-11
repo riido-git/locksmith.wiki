@@ -217,7 +217,8 @@ public record SemaphoreContext(
     String methodName,   // Formatted: "MyService.myMethod"
     Method method,       // java.lang.reflect.Method
     Object[] args,       // Method arguments
-    Class<?> returnType  // Method return type
+    Class<?> returnType, // Method return type
+    String permitId      // Permit ID if acquired, null otherwise
 ) { }
 ```
 

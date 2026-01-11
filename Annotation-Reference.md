@@ -454,7 +454,8 @@ public record SemaphoreContext(
     String methodName,    // Formatted method name
     Method method,        // Reflection Method object
     Object[] args,        // Method arguments
-    Class<?> returnType   // Method return type
+    Class<?> returnType,  // Method return type
+    String permitId       // Permit ID if acquired, null otherwise
 ) { }
 ```
 

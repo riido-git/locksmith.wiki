@@ -29,7 +29,7 @@ This is normal behavior. The lock is working correctly.
 )
 
 // Option 2: Skip silently
-@DistributedLock(key = "task", skipHandler = ReturnDefaultHandler.class)
+@DistributedLock(key = "task", skipHandler = LockReturnDefaultHandler.class)
 
 // Option 3: Handle exception
 try {
@@ -648,12 +648,14 @@ public void method2() { }
 
 ```java
 // Silent failure - user never knows
-@DistributedLock(key = "task", skipHandler = ReturnDefaultHandler.class)
+@DistributedLock(key = "task", skipHandler = LockReturnDefaultHandler.class)
 public Data getData() {
     return repository.find();
 }
 
 // Better - log when skipped
+import in.riido.locksmith.models.LockContext;
+
 public class LoggingHandler implements LockSkipHandler {
     public Object handle(LockContext ctx) {
         log.warn("Skipped {} due to lock", ctx.methodName());

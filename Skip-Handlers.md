@@ -39,16 +39,16 @@ Acquisition Failed
 
 ### Built-in Lock Handlers
 
-#### ThrowExceptionHandler (Default)
+#### LockThrowExceptionHandler (Default)
 
 Throws `LockNotAcquiredException`:
 
 ```java
-@DistributedLock(key = "task")  // Uses ThrowExceptionHandler by default
+@DistributedLock(key = "task")  // Uses LockThrowExceptionHandler by default
 public void task() { }
 
 // Equivalent to:
-@DistributedLock(key = "task", skipHandler = ThrowExceptionHandler.class)
+@DistributedLock(key = "task", skipHandler = LockThrowExceptionHandler.class)
 public void task() { }
 ```
 
@@ -63,12 +63,12 @@ try {
 }
 ```
 
-#### ReturnDefaultHandler
+#### LockReturnDefaultHandler
 
 Returns type-appropriate default values:
 
 ```java
-@DistributedLock(key = "task", skipHandler = ReturnDefaultHandler.class)
+@DistributedLock(key = "task", skipHandler = LockReturnDefaultHandler.class)
 public String getData() {
     return fetchData();
 }
@@ -95,6 +95,8 @@ Default values by type:
 The context passed to lock skip handlers:
 
 ```java
+import in.riido.locksmith.models.LockContext;
+
 public record LockContext(
     String lockKey,      // Full Redis key: "lock:my-task"
     String methodName,   // Formatted: "MyService.myMethod"
@@ -193,7 +195,7 @@ try {
 
 #### SemaphoreReturnDefaultHandler
 
-Returns type-appropriate default values (same as `ReturnDefaultHandler`):
+Returns type-appropriate default values (same as `LockReturnDefaultHandler`):
 
 ```java
 @DistributedSemaphore(key = "pool", permits = 5, skipHandler = SemaphoreReturnDefaultHandler.class)
@@ -208,6 +210,8 @@ public String getData() {
 The context passed to semaphore skip handlers:
 
 ```java
+import in.riido.locksmith.models.SemaphoreContext;
+
 public record SemaphoreContext(
     String semaphoreKey, // Full Redis key: "semaphore:my-pool"
     String methodName,   // Formatted: "MyService.myMethod"
@@ -414,8 +418,8 @@ public class SpringAwareHandler implements LockSkipHandler {
 
 | Scenario | Lock Handler | Semaphore Handler |
 |----------|--------------|-------------------|
-| Critical operations | `ThrowExceptionHandler` | `SemaphoreThrowExceptionHandler` |
-| Scheduled jobs | `ReturnDefaultHandler` | `SemaphoreReturnDefaultHandler` |
+| Critical operations | `LockThrowExceptionHandler` | `SemaphoreThrowExceptionHandler` |
+| Scheduled jobs | `LockReturnDefaultHandler` | `SemaphoreReturnDefaultHandler` |
 | User-facing with fallback | Custom handler | Custom handler |
 | Monitoring required | Custom handler with metrics | Custom handler with metrics |
 

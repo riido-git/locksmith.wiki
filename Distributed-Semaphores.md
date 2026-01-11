@@ -232,6 +232,8 @@ try {
 For advanced permit acquisition failure handling, implement `SemaphoreSkipHandler`:
 
 ```java
+import in.riido.locksmith.models.SemaphoreContext;
+
 public class AlertingSemaphoreHandler implements SemaphoreSkipHandler {
 
     @Override

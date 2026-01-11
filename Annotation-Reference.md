@@ -18,7 +18,7 @@ public @interface DistributedLock {
     String leaseTime() default "";
     String waitTime() default "";
     boolean autoRenew() default false;
-    Class<? extends LockSkipHandler> skipHandler() default ThrowExceptionHandler.class;
+    Class<? extends LockSkipHandler> skipHandler() default LockThrowExceptionHandler.class;
     LeaseExpirationBehavior onLeaseExpired() default LeaseExpirationBehavior.LOG_WARNING;
 }
 ```
@@ -169,13 +169,13 @@ Handler invoked when lock acquisition fails.
 
 | Value | Description |
 |-------|-------------|
-| `ThrowExceptionHandler.class` | Throw `LockNotAcquiredException` (default) |
-| `ReturnDefaultHandler.class` | Return null/0/false |
+| `LockThrowExceptionHandler.class` | Throw `LockNotAcquiredException` (default) |
+| `LockReturnDefaultHandler.class` | Return null/0/false |
 | Custom class | Your implementation |
 
 ```java
 @DistributedLock(key = "task")  // Throws exception
-@DistributedLock(key = "task", skipHandler = ReturnDefaultHandler.class)
+@DistributedLock(key = "task", skipHandler = LockReturnDefaultHandler.class)
 @DistributedLock(key = "task", skipHandler = MyCustomHandler.class)
 ```
 
@@ -419,6 +419,8 @@ public interface LockSkipHandler {
 ### LockContext
 
 ```java
+import in.riido.locksmith.models.LockContext;
+
 public record LockContext(
     String lockKey,       // Full Redis key
     String methodName,    // Formatted method name
@@ -445,6 +447,8 @@ public interface SemaphoreSkipHandler {
 ### SemaphoreContext
 
 ```java
+import in.riido.locksmith.models.SemaphoreContext;
+
 public record SemaphoreContext(
     String semaphoreKey,  // Full Redis key
     String methodName,    // Formatted method name
@@ -460,7 +464,7 @@ public record SemaphoreContext(
 
 ### LockNotAcquiredException
 
-Thrown by `ThrowExceptionHandler` when lock acquisition fails.
+Thrown by `LockThrowExceptionHandler` when lock acquisition fails.
 
 ```java
 public class LockNotAcquiredException extends RuntimeException {
@@ -575,7 +579,7 @@ public class OrderService {
         mode = AcquisitionMode.WAIT_AND_SKIP,
         waitTime = "30s",
         leaseTime = "10m",
-        skipHandler = ThrowExceptionHandler.class,
+        skipHandler = LockThrowExceptionHandler.class,
         onLeaseExpired = LeaseExpirationBehavior.THROW_EXCEPTION
     )
     public Order processOrder(String orderId) {

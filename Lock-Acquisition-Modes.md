@@ -170,7 +170,7 @@ public void critical() { }
     key = "optional",
     mode = AcquisitionMode.WAIT_AND_SKIP,
     waitTime = "5s",
-    skipHandler = ReturnDefaultHandler.class
+    skipHandler = LockReturnDefaultHandler.class
 )
 public String optional() { }
 
@@ -215,7 +215,7 @@ public class CacheService {
     @DistributedLock(
         key = "cache-refresh",
         mode = AcquisitionMode.SKIP_IMMEDIATELY,
-        skipHandler = ReturnDefaultHandler.class
+        skipHandler = LockReturnDefaultHandler.class
     )
     public void refreshCache() {
         // If another instance is refreshing, skip
@@ -254,7 +254,7 @@ public class ScheduledJobs {
     @DistributedLock(
         key = "metrics-collection",
         mode = AcquisitionMode.SKIP_IMMEDIATELY,
-        skipHandler = ReturnDefaultHandler.class
+        skipHandler = LockReturnDefaultHandler.class
     )
     public void collectMetrics() {
         // If still running from last execution, skip this run

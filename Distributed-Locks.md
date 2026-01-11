@@ -97,7 +97,7 @@ try {
 }
 ```
 
-## Silent Skip with ReturnDefaultHandler
+## Silent Skip with LockReturnDefaultHandler
 
 For scheduled tasks or fire-and-forget operations, you might want to silently skip if the lock is held:
 
@@ -106,7 +106,7 @@ For scheduled tasks or fire-and-forget operations, you might want to silently sk
 public class ScheduledService {
 
     @Scheduled(cron = "0 0 * * * *")  // Every hour
-    @DistributedLock(key = "hourly-job", skipHandler = ReturnDefaultHandler.class)
+    @DistributedLock(key = "hourly-job", skipHandler = LockReturnDefaultHandler.class)
     public void hourlyCleanup() {
         // Runs on only one instance
         // Other instances silently skip (return null)
@@ -114,7 +114,7 @@ public class ScheduledService {
 }
 ```
 
-`ReturnDefaultHandler` returns:
+`LockReturnDefaultHandler` returns:
 - `null` for object types
 - `0` for numeric primitives
 - `false` for boolean
@@ -156,7 +156,7 @@ public int calculate(int a, int b) {
 }
 ```
 
-When using `ReturnDefaultHandler` and lock acquisition fails:
+When using `LockReturnDefaultHandler` and lock acquisition fails:
 - `fetchUsers()` returns `null`
 - `calculate()` returns `0`
 
@@ -205,13 +205,13 @@ This ensures database changes are committed before another instance can acquire 
 public class ScheduledTasks {
 
     @Scheduled(fixedRate = 60000)  // Every minute
-    @DistributedLock(key = "health-check", skipHandler = ReturnDefaultHandler.class)
+    @DistributedLock(key = "health-check", skipHandler = LockReturnDefaultHandler.class)
     public void healthCheck() {
         // Only one instance runs this check
     }
 
     @Scheduled(cron = "0 0 2 * * ?")  // Daily at 2 AM
-    @DistributedLock(key = "nightly-batch", skipHandler = ReturnDefaultHandler.class)
+    @DistributedLock(key = "nightly-batch", skipHandler = LockReturnDefaultHandler.class)
     public void nightlyBatch() {
         // Only one instance runs the batch
     }
@@ -253,7 +253,7 @@ public class FileService {
 @Service
 public class CacheService {
 
-    @DistributedLock(key = "cache-refresh", skipHandler = ReturnDefaultHandler.class)
+    @DistributedLock(key = "cache-refresh", skipHandler = LockReturnDefaultHandler.class)
     public void refreshCache() {
         // Only one instance refreshes the cache
         // Others skip if refresh is already in progress

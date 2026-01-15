@@ -384,32 +384,85 @@ public class ArgumentAwareHandler implements SemaphoreSkipHandler {
 
 ---
 
-## Spring Integration
+## Spring Bean Integration
 
-For handlers that need Spring beans, use `@Component`:
+Locksmith fully supports Spring dependency injection for skip handlers. Handler resolution follows this order:
+
+1. **Spring Bean Lookup** - First looks up the handler as a Spring bean by type from ApplicationContext
+2. **Reflection Fallback** - If not found as a bean, instantiates via reflection (requires public no-arg constructor)
+
+This means you can define handlers as Spring `@Component` beans with full dependency injection support:
+
+### Example: Spring Bean Handler with DI
 
 ```java
 @Component
-public class SpringAwareHandler implements LockSkipHandler {
+public class AlertingSkipHandler implements LockSkipHandler {
 
-    private final CacheManager cacheManager;
+    private final AlertService alertService;
     private final MetricRegistry metrics;
 
-    public SpringAwareHandler(CacheManager cacheManager, MetricRegistry metrics) {
-        this.cacheManager = cacheManager;
+    // Constructor injection - fully supported!
+    public AlertingSkipHandler(AlertService alertService, MetricRegistry metrics) {
+        this.alertService = alertService;
         this.metrics = metrics;
     }
 
     @Override
     public Object handle(LockContext context) {
+        // Use injected services
+        alertService.sendAlert("Lock acquisition failed: " + context.lockKey());
         metrics.counter("lock.skipped").increment();
+
+        return null;
+    }
+}
+
+// Usage - just reference the class, Spring handles instantiation
+@DistributedLock(key = "task", skipHandler = AlertingSkipHandler.class)
+public void criticalTask() { }
+```
+
+### Example: Semaphore Handler with Spring Services
+
+```java
+@Component
+public class CacheFallbackHandler implements SemaphoreSkipHandler {
+
+    private final CacheManager cacheManager;
+
+    public CacheFallbackHandler(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    @Override
+    public Object handle(SemaphoreContext context) {
         Cache cache = cacheManager.getCache("fallback");
-        return cache.get(context.lockKey(), context.returnType());
+        return cache.get(context.semaphoreKey(), context.returnType());
+    }
+}
+
+@DistributedSemaphore(key = "api", permits = 10, skipHandler = CacheFallbackHandler.class)
+public ApiResponse callExternalApi() { }
+```
+
+### Simple Handlers (No Spring Dependencies)
+
+For simple handlers that don't need Spring beans, just implement the interface with a no-arg constructor:
+
+```java
+// No @Component needed - will be instantiated via reflection
+public class LoggingSkipHandler implements LockSkipHandler {
+
+    @Override
+    public Object handle(LockContext context) {
+        System.out.println("Lock acquisition failed for: " + context.lockKey());
+        return null;
     }
 }
 ```
 
-> **Current Limitation:** Locksmith instantiates handlers via reflection. For Spring integration, create a static holder or use a lookup pattern.
+> **Note:** Handler instances are cached per type for performance. Ensure your handlers are stateless and thread-safe.
 
 ---
 

@@ -165,18 +165,18 @@ See: [Auto-Renew Lease Time](Auto-Renew-Lease-Time)
 
 #### skipHandler
 
-Handler invoked when lock acquisition fails.
+Handler invoked when lock acquisition fails. Handlers are resolved as Spring beans first (supporting dependency injection), with reflection fallback.
 
 | Value | Description |
 |-------|-------------|
 | `LockThrowExceptionHandler.class` | Throw `LockNotAcquiredException` (default) |
 | `LockReturnDefaultHandler.class` | Return null/0/false |
-| Custom class | Your implementation |
+| Custom class | Your implementation (can be a `@Component`) |
 
 ```java
 @DistributedLock(key = "task")  // Throws exception
 @DistributedLock(key = "task", skipHandler = LockReturnDefaultHandler.class)
-@DistributedLock(key = "task", skipHandler = MyCustomHandler.class)
+@DistributedLock(key = "task", skipHandler = MyCustomHandler.class)  // Can be @Component with DI
 ```
 
 See: [Skip Handlers](Skip-Handlers)
@@ -325,18 +325,18 @@ Only effective when `mode = WAIT_AND_SKIP`.
 
 #### skipHandler
 
-Handler invoked when permit acquisition fails.
+Handler invoked when permit acquisition fails. Handlers are resolved as Spring beans first (supporting dependency injection), with reflection fallback.
 
 | Value | Description |
 |-------|-------------|
 | `SemaphoreThrowExceptionHandler.class` | Throw `SemaphoreNotAcquiredException` (default) |
 | `SemaphoreReturnDefaultHandler.class` | Return null/0/false |
-| Custom class | Your implementation |
+| Custom class | Your implementation (can be a `@Component`) |
 
 ```java
 @DistributedSemaphore(key = "pool", permits = 5)  // Throws exception
 @DistributedSemaphore(key = "pool", permits = 5, skipHandler = SemaphoreReturnDefaultHandler.class)
-@DistributedSemaphore(key = "pool", permits = 5, skipHandler = MySemaphoreHandler.class)
+@DistributedSemaphore(key = "pool", permits = 5, skipHandler = MySemaphoreHandler.class)  // Can be @Component with DI
 ```
 
 See: [Skip Handlers](Skip-Handlers)

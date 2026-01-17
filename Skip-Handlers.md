@@ -88,6 +88,7 @@ Default values by type:
 | `float` / `Float` | `0.0f` |
 | `double` / `Double` | `0.0` |
 | `char` / `Character` | `'\0'` |
+| `Optional` | `Optional.empty()` |
 | `void` | `null` |
 
 ### LockContext

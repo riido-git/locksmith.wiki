@@ -119,6 +119,7 @@ public class ScheduledService {
 - `0` for numeric primitives
 - `false` for boolean
 - `'\0'` for char
+- `Optional.empty()` for Optional
 
 ## Lease Time (Lock Duration)
 

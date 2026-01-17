@@ -130,6 +130,7 @@ public class BatchService {
 - `0` for numeric primitives
 - `false` for boolean
 - `'\0'` for char
+- `Optional.empty()` for Optional
 
 ## Lease Time (Permit Duration)
 
@@ -264,7 +265,7 @@ The `SemaphoreContext` provides:
 
 Built-in handlers:
 - `SemaphoreThrowExceptionHandler` (default) - Throws `SemaphoreNotAcquiredException`
-- `SemaphoreReturnDefaultHandler` - Returns null/default values
+- `SemaphoreReturnDefaultHandler` - Returns default values: `false` for boolean, `0` for numeric primitives, `Optional.empty()` for Optional, `null` for objects
 
 See [Skip Handlers](Skip-Handlers) for more patterns.
 

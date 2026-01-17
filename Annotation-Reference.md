@@ -170,7 +170,7 @@ Handler invoked when lock acquisition fails. Handlers are resolved as Spring bea
 | Value | Description |
 |-------|-------------|
 | `LockThrowExceptionHandler.class` | Throw `LockNotAcquiredException` (default) |
-| `LockReturnDefaultHandler.class` | Return null/0/false |
+| `LockReturnDefaultHandler.class` | Return null/0/false/Optional.empty() |
 | Custom class | Your implementation (can be a `@Component`) |
 
 ```java
@@ -330,7 +330,7 @@ Handler invoked when permit acquisition fails. Handlers are resolved as Spring b
 | Value | Description |
 |-------|-------------|
 | `SemaphoreThrowExceptionHandler.class` | Throw `SemaphoreNotAcquiredException` (default) |
-| `SemaphoreReturnDefaultHandler.class` | Return null/0/false |
+| `SemaphoreReturnDefaultHandler.class` | Return null/0/false/Optional.empty() |
 | Custom class | Your implementation (can be a `@Component`) |
 
 ```java

@@ -50,6 +50,7 @@ public void callExternalApi() {
 | [Acquisition Modes](Lock-Acquisition-Modes) | Yes | Yes |
 | [Lease Expiration Detection](Lease-Expiration-Detection) | Yes | Yes |
 | [Custom Skip Handlers](Skip-Handlers) | Yes | Yes |
+| [Programmatic Templates](Programmatic-Templates) | Yes | Yes |
 | [Lock Types (Read/Write)](Lock-Types) | Yes | - |
 | [Auto-Renew Lease](Auto-Renew-Lease-Time) | Yes | - |
 
@@ -84,6 +85,9 @@ Then choose your coordination primitive:
 
 ### Distributed Semaphores
 - [Distributed Semaphores](Distributed-Semaphores) - Getting started with semaphores
+
+### Programmatic API
+- [Programmatic Templates](Programmatic-Templates) - Template classes for programmatic lock and semaphore access
 
 ### Shared Features
 - [Dynamic Keys with SpEL](Dynamic-Keys-with-SpEL) - Runtime key resolution

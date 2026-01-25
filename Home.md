@@ -92,6 +92,7 @@ Then choose your coordination primitive:
 - [Skip Handlers](Skip-Handlers) - Custom failure handling
 
 ### Help
+- [High Concurrency Best Practices](High-Concurrency-Best-Practices) - Virtual threads, connection pools, and contention
 - [Troubleshooting](Troubleshooting)
 
 ## License

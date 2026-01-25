@@ -51,6 +51,7 @@ public void callExternalApi() {
 | [Lease Expiration Detection](Lease-Expiration-Detection) | Yes | Yes |
 | [Custom Skip Handlers](Skip-Handlers) | Yes | Yes |
 | [Programmatic Templates](Programmatic-Templates) | Yes | Yes |
+| [Micrometer Metrics](Micrometer-Metrics) | Yes | Yes |
 | [Lock Types (Read/Write)](Lock-Types) | Yes | - |
 | [Auto-Renew Lease](Auto-Renew-Lease-Time) | Yes | - |
 
@@ -94,6 +95,7 @@ Then choose your coordination primitive:
 - [Lock Acquisition Modes](Lock-Acquisition-Modes) - Skip immediately or wait
 - [Lease Expiration Detection](Lease-Expiration-Detection) - Detect expired leases
 - [Skip Handlers](Skip-Handlers) - Custom failure handling
+- [Micrometer Metrics](Micrometer-Metrics) - Monitor lock and semaphore operations
 
 ### Help
 - [High Concurrency Best Practices](High-Concurrency-Best-Practices) - Virtual threads, connection pools, and contention

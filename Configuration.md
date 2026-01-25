@@ -109,11 +109,13 @@ locksmith:
     wait-time: 60s        # Default wait time for WAIT_AND_SKIP mode
     key-prefix: "lock:"   # Prefix for all lock keys in Redis
     debug: false          # Enable debug logging
+    metrics-enabled: false  # Enable Micrometer metrics
   semaphore:
     lease-time: 5m        # Default permit lease duration
     wait-time: 60s        # Default wait time for WAIT_AND_SKIP mode
     key-prefix: "semaphore:"  # Prefix for all semaphore keys in Redis
     debug: false          # Enable debug logging
+    metrics-enabled: false  # Enable Micrometer metrics
 ```
 
 ### application.properties
@@ -124,12 +126,14 @@ locksmith.lock.lease-time=10m
 locksmith.lock.wait-time=60s
 locksmith.lock.key-prefix=lock:
 locksmith.lock.debug=false
+locksmith.lock.metrics-enabled=false
 
 # Semaphore configuration
 locksmith.semaphore.lease-time=5m
 locksmith.semaphore.wait-time=60s
 locksmith.semaphore.key-prefix=semaphore:
 locksmith.semaphore.debug=false
+locksmith.semaphore.metrics-enabled=false
 ```
 
 ## Property Reference
@@ -142,6 +146,7 @@ locksmith.semaphore.debug=false
 | `locksmith.lock.wait-time` | Duration | `60s` | How long to wait in WAIT_AND_SKIP mode |
 | `locksmith.lock.key-prefix` | String | `lock:` | Prefix added to all lock keys in Redis |
 | `locksmith.lock.debug` | Boolean | `false` | Enable detailed debug logging |
+| `locksmith.lock.metrics-enabled` | Boolean | `false` | Enable [Micrometer metrics](Micrometer-Metrics) for locks |
 
 ### Semaphore Properties
 
@@ -151,6 +156,7 @@ locksmith.semaphore.debug=false
 | `locksmith.semaphore.wait-time` | Duration | `60s` | How long to wait in WAIT_AND_SKIP mode |
 | `locksmith.semaphore.key-prefix` | String | `semaphore:` | Prefix added to all semaphore keys in Redis |
 | `locksmith.semaphore.debug` | Boolean | `false` | Enable detailed debug logging |
+| `locksmith.semaphore.metrics-enabled` | Boolean | `false` | Enable [Micrometer metrics](Micrometer-Metrics) for semaphores |
 
 ## Duration Format
 

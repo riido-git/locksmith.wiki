@@ -1,6 +1,6 @@
 # Configuration
 
-Locksmith requires a Redis connection and supports customization of default behavior for both locks and semaphores.
+Locksmith requires a Redis connection and supports customization of default behavior for locks, semaphores, and rate limiters.
 
 ## Redis Connection
 
@@ -98,22 +98,30 @@ singleServerConfig:
 
 ## Locksmith Properties
 
-Configure default behavior in `application.properties` or `application.yml`. Locksmith v2.0 uses a nested structure for separate lock and semaphore configuration.
+Configure default behavior in `application.properties` or `application.yml`. Locksmith v2.0+ uses a nested structure for separate lock, semaphore, and rate limit configuration.
 
 ### application.yml
 
 ```yaml
 locksmith:
   lock:
+    enabled: true         # Enable/disable lock aspect and template
     lease-time: 10m       # Default lock duration
     wait-time: 60s        # Default wait time for WAIT_AND_SKIP mode
     key-prefix: "lock:"   # Prefix for all lock keys in Redis
     debug: false          # Enable debug logging
     metrics-enabled: false  # Enable Micrometer metrics
   semaphore:
+    enabled: true         # Enable/disable semaphore aspect and template
     lease-time: 5m        # Default permit lease duration
     wait-time: 60s        # Default wait time for WAIT_AND_SKIP mode
     key-prefix: "semaphore:"  # Prefix for all semaphore keys in Redis
+    debug: false          # Enable debug logging
+    metrics-enabled: false  # Enable Micrometer metrics
+  rate-limit:
+    enabled: true         # Enable/disable rate limit aspect and template
+    wait-time: 60s        # Default wait time for WAIT_AND_SKIP mode
+    key-prefix: "ratelimit:"  # Prefix for all rate limit keys in Redis
     debug: false          # Enable debug logging
     metrics-enabled: false  # Enable Micrometer metrics
 ```
@@ -122,6 +130,7 @@ locksmith:
 
 ```properties
 # Lock configuration
+locksmith.lock.enabled=true
 locksmith.lock.lease-time=10m
 locksmith.lock.wait-time=60s
 locksmith.lock.key-prefix=lock:
@@ -129,11 +138,19 @@ locksmith.lock.debug=false
 locksmith.lock.metrics-enabled=false
 
 # Semaphore configuration
+locksmith.semaphore.enabled=true
 locksmith.semaphore.lease-time=5m
 locksmith.semaphore.wait-time=60s
 locksmith.semaphore.key-prefix=semaphore:
 locksmith.semaphore.debug=false
 locksmith.semaphore.metrics-enabled=false
+
+# Rate limit configuration
+locksmith.rate-limit.enabled=true
+locksmith.rate-limit.wait-time=60s
+locksmith.rate-limit.key-prefix=ratelimit:
+locksmith.rate-limit.debug=false
+locksmith.rate-limit.metrics-enabled=false
 ```
 
 ## Property Reference
@@ -142,6 +159,7 @@ locksmith.semaphore.metrics-enabled=false
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
+| `locksmith.lock.enabled` | Boolean | `true` | Enable/disable lock aspect and template |
 | `locksmith.lock.lease-time` | Duration | `10m` | How long a lock is held before auto-release |
 | `locksmith.lock.wait-time` | Duration | `60s` | How long to wait in WAIT_AND_SKIP mode |
 | `locksmith.lock.key-prefix` | String | `lock:` | Prefix added to all lock keys in Redis |
@@ -152,11 +170,22 @@ locksmith.semaphore.metrics-enabled=false
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
+| `locksmith.semaphore.enabled` | Boolean | `true` | Enable/disable semaphore aspect and template |
 | `locksmith.semaphore.lease-time` | Duration | `5m` | How long a permit is held before auto-release |
 | `locksmith.semaphore.wait-time` | Duration | `60s` | How long to wait in WAIT_AND_SKIP mode |
 | `locksmith.semaphore.key-prefix` | String | `semaphore:` | Prefix added to all semaphore keys in Redis |
 | `locksmith.semaphore.debug` | Boolean | `false` | Enable detailed debug logging |
 | `locksmith.semaphore.metrics-enabled` | Boolean | `false` | Enable [Micrometer metrics](Micrometer-Metrics) for semaphores |
+
+### Rate Limit Properties
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `locksmith.rate-limit.enabled` | Boolean | `true` | Enable/disable rate limit aspect and template |
+| `locksmith.rate-limit.wait-time` | Duration | `60s` | How long to wait in WAIT_AND_SKIP mode |
+| `locksmith.rate-limit.key-prefix` | String | `ratelimit:` | Prefix added to all rate limit keys in Redis |
+| `locksmith.rate-limit.debug` | Boolean | `false` | Enable detailed debug logging |
+| `locksmith.rate-limit.metrics-enabled` | Boolean | `false` | Enable [Micrometer metrics](Micrometer-Metrics) for rate limits |
 
 ## Duration Format
 
@@ -234,6 +263,29 @@ public void pool2() { }
 public void pool3() { }
 ```
 
+### Rate Limits
+
+```java
+// 10 permits per second (default)
+@RateLimit(key = "api1")
+public void api1() { }
+
+// 100 permits per minute
+@RateLimit(key = "api2", permits = 100, interval = "1m")
+public void api2() { }
+
+// Per-client rate limiting with wait
+@RateLimit(
+    key = "api3",
+    permits = 50,
+    interval = "1m",
+    type = RateType.PER_CLIENT,
+    mode = AcquisitionMode.WAIT_AND_SKIP,
+    waitTime = "5s"
+)
+public void api3() { }
+```
+
 ## Key Prefix Strategy
 
 Prefixes are prepended to all keys:
@@ -244,11 +296,14 @@ locksmith:
     key-prefix: "myapp:lock:"
   semaphore:
     key-prefix: "myapp:sem:"
+  rate-limit:
+    key-prefix: "myapp:rl:"
 ```
 
 With this config:
 - `@DistributedLock(key = "task")` → Redis key: `myapp:lock:task`
 - `@DistributedSemaphore(key = "pool", permits = 5)` → Redis key: `myapp:sem:pool`
+- `@RateLimit(key = "api")` → Redis key: `myapp:rl:api`
 
 ### Multi-Environment Setup
 
@@ -261,6 +316,8 @@ locksmith:
     key-prefix: "dev:lock:"
   semaphore:
     key-prefix: "dev:sem:"
+  rate-limit:
+    key-prefix: "dev:rl:"
 
 # application-prod.yml
 locksmith:
@@ -268,6 +325,8 @@ locksmith:
     key-prefix: "prod:lock:"
   semaphore:
     key-prefix: "prod:sem:"
+  rate-limit:
+    key-prefix: "prod:rl:"
 ```
 
 ## Redisson Watchdog Configuration
@@ -296,6 +355,8 @@ locksmith:
   lock:
     debug: true
   semaphore:
+    debug: true
+  rate-limit:
     debug: true
 ```
 
@@ -345,11 +406,18 @@ locksmith:
     wait-time: 30s
     key-prefix: "my-service:lock:"
     debug: false
+    metrics-enabled: true
   semaphore:
     lease-time: 10m
     wait-time: 30s
     key-prefix: "my-service:sem:"
     debug: false
+    metrics-enabled: true
+  rate-limit:
+    wait-time: 30s
+    key-prefix: "my-service:rl:"
+    debug: false
+    metrics-enabled: true
 
 logging:
   level:
@@ -402,4 +470,5 @@ locksmith:
 
 - [Distributed Locks](Distributed-Locks) - Start using distributed locks
 - [Distributed Semaphores](Distributed-Semaphores) - Start using distributed semaphores
+- [Rate Limiting](Rate-Limiting) - Start using rate limiting
 - [Annotation Reference](Annotation-Reference) - All annotation options

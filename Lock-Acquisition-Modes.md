@@ -1,6 +1,6 @@
 # Lock Acquisition Modes
 
-Locksmith provides two modes for handling lock acquisition: immediate skip or wait-and-skip.
+Locksmith provides two modes for handling lock, semaphore permit, and rate limit acquisition: immediate skip or wait-and-skip.
 
 ## Available Modes
 
@@ -123,6 +123,8 @@ locksmith:
     wait-time: 60s  # Default wait time for locks
   semaphore:
     wait-time: 60s  # Default wait time for semaphores
+  rate-limit:
+    wait-time: 60s  # Default wait time for rate limits
 ```
 
 ### Per-Method Override

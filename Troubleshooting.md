@@ -2,7 +2,7 @@
 
 Common issues and solutions when using Locksmith.
 
-> **Note:** This guide is updated for Locksmith v2.0+. Configuration now uses nested structure (`locksmith.lock.*` and `locksmith.semaphore.*`). For SpEL expression syntax, use `#{...}` wrapper.
+> **Note:** This guide is updated for Locksmith v2.1+. Configuration now uses nested structure (`locksmith.lock.*`, `locksmith.semaphore.*`, and `locksmith.rate-limit.*`). For SpEL expression syntax, use `#{...}` wrapper.
 
 ---
 
@@ -338,6 +338,106 @@ public void method2() { }
 
 ---
 
+## Rate Limit Issues
+
+### Rate Limit Exceeded
+
+#### Symptom
+
+`RateLimitExceededException` thrown unexpectedly.
+
+#### Causes & Solutions
+
+**1. Too many requests within the time window**
+
+This is normal behavior. The rate limit is working correctly.
+
+```java
+// Option 1: Wait for permit
+@RateLimit(
+    key = "api",
+    permits = 100,
+    interval = "1m",
+    mode = AcquisitionMode.WAIT_AND_SKIP,
+    waitTime = "5s"
+)
+
+// Option 2: Skip silently
+@RateLimit(
+    key = "api",
+    permits = 100,
+    interval = "1m",
+    skipHandler = RateLimitReturnDefaultHandler.class
+)
+
+// Option 3: Handle exception
+try {
+    service.api();
+} catch (RateLimitExceededException e) {
+    // Return cached value, queue for later, etc.
+}
+```
+
+**2. Permits too low for workload**
+
+Increase the permit count:
+
+```java
+@RateLimit(key = "api", permits = 1000, interval = "1m")  // Increase from 100
+```
+
+**3. Wrong rate type for use case**
+
+Choose the appropriate rate type:
+
+```java
+// Shared limit across all instances (default)
+@RateLimit(key = "external-api", permits = 100, interval = "1m", type = RateType.OVERALL)
+
+// Each instance gets its own quota
+@RateLimit(key = "internal-api", permits = 100, interval = "1m", type = RateType.PER_CLIENT)
+```
+
+---
+
+### Rate Limit Not Working as Expected
+
+#### Symptom
+
+More requests going through than expected.
+
+#### Causes & Solutions
+
+**1. Using PER_CLIENT when OVERALL is needed**
+
+```java
+// Wrong - each of 5 instances gets 100/min = 500 total
+@RateLimit(key = "external-api", permits = 100, interval = "1m", type = RateType.PER_CLIENT)
+
+// Correct - 100/min shared across all instances
+@RateLimit(key = "external-api", permits = 100, interval = "1m", type = RateType.OVERALL)
+```
+
+**2. Different keys for same resource**
+
+```java
+// Wrong - different keys = different rate limiters
+@RateLimit(key = "api-v1", permits = 100, interval = "1m")
+public void method1() { }
+
+@RateLimit(key = "api-v2", permits = 100, interval = "1m")  // Separate limit!
+public void method2() { }
+
+// Correct - same key for same resource
+@RateLimit(key = "external-api", permits = 100, interval = "1m")
+public void method1() { }
+
+@RateLimit(key = "external-api", permits = 100, interval = "1m")
+public void method2() { }
+```
+
+---
+
 ## Common Issues
 
 ### SpEL Expression Errors
@@ -535,6 +635,8 @@ locksmith:
     debug: true
   semaphore:
     debug: true
+  rate-limit:
+    debug: true
 ```
 
 You'll see:
@@ -547,6 +649,10 @@ DEBUG Lock [lock:my-task] released for [MyService.myMethod]
 DEBUG Acquiring permit from [semaphore:my-pool] for [MyService.myMethod] - permits=5
 DEBUG Permit [abc123] acquired from [semaphore:my-pool] for [MyService.myMethod]
 DEBUG Permit [abc123] released from [semaphore:my-pool] for [MyService.myMethod]
+
+DEBUG Checking rate limit [ratelimit:api] for [MyService.api] - permits=100, interval=1m
+DEBUG Rate limit permit acquired from [ratelimit:api] for [MyService.api]
+DEBUG Rate limit exceeded [ratelimit:api] for [MyService.api]
 ```
 
 ---
@@ -586,6 +692,19 @@ redis-cli ZCARD "semaphore:my-pool"
 # Delete semaphore (use carefully!)
 redis-cli DEL "semaphore:my-pool"
 redis-cli DEL "semaphore:my-pool:meta"
+```
+
+### Rate Limiters
+
+```bash
+# List all rate limiters
+redis-cli KEYS "ratelimit:*"
+
+# Check rate limiter configuration
+redis-cli HGETALL "ratelimit:my-api"
+
+# Delete rate limiter (use carefully!)
+redis-cli DEL "ratelimit:my-api"
 ```
 
 ---

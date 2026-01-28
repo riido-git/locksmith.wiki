@@ -268,7 +268,7 @@ public void processMax(int a, int b) {
 
 ## Common Patterns
 
-### Per-User Locking
+### Per-User Locking / Rate Limiting
 
 ```java
 @DistributedLock(key = "#{'user-profile-' + #userId}")
@@ -276,6 +276,9 @@ public void updateProfile(String userId, Profile profile) { }
 
 @DistributedLock(key = "#{'user-settings-' + #user.id}")
 public void updateSettings(User user, Settings settings) { }
+
+@RateLimit(key = "#{'user-' + #userId}", permits = 100, interval = "1m")
+public void processUserRequest(String userId) { }
 ```
 
 ### Per-Resource Locking

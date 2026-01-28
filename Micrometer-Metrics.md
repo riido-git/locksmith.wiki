@@ -1,6 +1,6 @@
 # Micrometer Metrics
 
-Locksmith provides optional integration with [Micrometer](https://micrometer.io/) for monitoring distributed lock and semaphore operations. When enabled, metrics are automatically recorded for all lock and semaphore operations.
+Locksmith provides optional integration with [Micrometer](https://micrometer.io/) for monitoring distributed lock, semaphore, and rate limit operations. When enabled, metrics are automatically recorded for all operations.
 
 ## Requirements
 
@@ -10,7 +10,7 @@ Locksmith provides optional integration with [Micrometer](https://micrometer.io/
 
 ## Enabling Metrics
 
-Metrics are opt-in and must be enabled separately for locks and semaphores:
+Metrics are opt-in and must be enabled separately for locks, semaphores, and rate limits:
 
 ### application.yml
 
@@ -20,6 +20,8 @@ locksmith:
     metrics-enabled: true
   semaphore:
     metrics-enabled: true
+  rate-limit:
+    metrics-enabled: true
 ```
 
 ### application.properties
@@ -27,6 +29,7 @@ locksmith:
 ```properties
 locksmith.lock.metrics-enabled=true
 locksmith.semaphore.metrics-enabled=true
+locksmith.rate-limit.metrics-enabled=true
 ```
 
 ## Lock Metrics
@@ -72,6 +75,26 @@ The `locksmith.semaphore.skipped` counter is tagged with `reason`:
 | `timeout` | Permit acquisition skipped after waiting (WAIT_AND_SKIP mode) |
 | `immediate` | Permit acquisition skipped immediately (SKIP_IMMEDIATELY mode) |
 
+## Rate Limit Metrics
+
+When `locksmith.rate-limit.metrics-enabled=true`, the following metrics are registered:
+
+| Metric | Type | Description |
+|--------|------|-------------|
+| `locksmith.ratelimit.acquired` | Counter | Number of successful permit acquisitions |
+| `locksmith.ratelimit.exceeded` | Counter | Number of rate limit exceeded events (tagged by `reason`) |
+| `locksmith.ratelimit.acquisition.time` | Timer | Time taken to acquire the permit |
+| `locksmith.ratelimit.execution.time` | Timer | Method execution time after permit acquired |
+
+### Exceeded Reason Tags
+
+The `locksmith.ratelimit.exceeded` counter is tagged with `reason`:
+
+| Tag Value | Description |
+|-----------|-------------|
+| `timeout` | Rate limit exceeded after waiting (WAIT_AND_SKIP mode) |
+| `immediate` | Rate limit exceeded immediately (SKIP_IMMEDIATELY mode) |
+
 ## Usage with Spring Boot Actuator
 
 If you're using Spring Boot Actuator with a metrics endpoint, Locksmith metrics will automatically appear:
@@ -90,6 +113,8 @@ Access metrics via:
 GET /actuator/metrics/locksmith.lock.acquired
 GET /actuator/metrics/locksmith.lock.skipped?tag=reason:timeout
 GET /actuator/metrics/locksmith.semaphore.acquired
+GET /actuator/metrics/locksmith.ratelimit.acquired
+GET /actuator/metrics/locksmith.ratelimit.exceeded?tag=reason:immediate
 ```
 
 ## Usage with Prometheus
@@ -114,11 +139,19 @@ locksmith_lock_acquired_total 42.0
 # TYPE locksmith_lock_skipped_total counter
 locksmith_lock_skipped_total{reason="timeout"} 3.0
 locksmith_lock_skipped_total{reason="immediate"} 7.0
+
+# HELP locksmith_ratelimit_acquired_total Number of successful rate limit permits
+# TYPE locksmith_ratelimit_acquired_total counter
+locksmith_ratelimit_acquired_total 1000.0
+
+# HELP locksmith_ratelimit_exceeded_total Number of rate limit exceeded events
+# TYPE locksmith_ratelimit_exceeded_total counter
+locksmith_ratelimit_exceeded_total{reason="immediate"} 50.0
 ```
 
 ## Grafana Dashboard Example
 
-Here's a sample PromQL query for monitoring lock contention:
+Here's sample PromQL queries for monitoring:
 
 ```promql
 # Lock acquisition success rate
@@ -131,6 +164,13 @@ rate(locksmith_lock_held_time_seconds_count[5m])
 
 # Active auto-renewed locks
 locksmith_lock_autorenew_active
+
+# Rate limit success rate
+rate(locksmith_ratelimit_acquired_total[5m]) /
+(rate(locksmith_ratelimit_acquired_total[5m]) + rate(locksmith_ratelimit_exceeded_total[5m]))
+
+# Rate limit exceeded events per second
+rate(locksmith_ratelimit_exceeded_total[5m])
 ```
 
 ## Programmatic Access
@@ -197,6 +237,10 @@ locksmith:
     lease-time: 5m
     wait-time: 30s
     key-prefix: "my-service:sem:"
+    metrics-enabled: true
+  rate-limit:
+    wait-time: 30s
+    key-prefix: "my-service:rl:"
     metrics-enabled: true
 
 management:

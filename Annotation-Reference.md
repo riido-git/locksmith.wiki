@@ -1,6 +1,6 @@
 # Annotation Reference
 
-Complete reference for `@DistributedLock`, `@DistributedSemaphore`, and related types.
+Complete reference for `@DistributedLock`, `@DistributedSemaphore`, `@RateLimit`, and related types.
 
 ---
 
@@ -363,6 +363,174 @@ See: [Lease Expiration Detection](Lease-Expiration-Detection)
 
 ---
 
+## @RateLimit
+
+Annotation for rate limiting - controlling request throughput over time.
+
+```java
+@Target(ElementType.METHOD)
+@Retention(RetentionPolicy.RUNTIME)
+public @interface RateLimit {
+    String key();
+    long permits() default 10;
+    String interval() default "1s";
+    RateType type() default RateType.OVERALL;
+    AcquisitionMode mode() default AcquisitionMode.SKIP_IMMEDIATELY;
+    String waitTime() default "";
+    Class<? extends RateLimitSkipHandler> skipHandler() default RateLimitThrowExceptionHandler.class;
+}
+```
+
+### Rate Limit Attributes
+
+#### key (required)
+
+The rate limiter identifier. Supports SpEL expressions.
+
+```java
+// Static key
+@RateLimit(key = "api-endpoint", permits = 100, interval = "1m")
+
+// Dynamic key with SpEL
+@RateLimit(key = "#{#userId}", permits = 100, interval = "1m")
+@RateLimit(key = "#{'api-' + #region}", permits = 50, interval = "1m")
+```
+
+The final Redis key is: `{locksmith.rate-limit.key-prefix}{key}`
+
+See: [Dynamic Keys with SpEL](Dynamic-Keys-with-SpEL)
+
+---
+
+#### permits
+
+Number of permits allowed per interval.
+
+| Value | Meaning |
+|-------|---------|
+| `10` (default) | 10 requests per interval |
+| Any positive long | Custom limit |
+
+```java
+@RateLimit(key = "api", permits = 100)   // 100 per interval
+@RateLimit(key = "api", permits = 1000)  // 1000 per interval
+```
+
+---
+
+#### interval
+
+Time window for the permits.
+
+| Value | Meaning |
+|-------|---------|
+| `"1s"` (default) | 1 second |
+| Duration string | Custom interval |
+
+```java
+@RateLimit(key = "api", permits = 100, interval = "1s")   // 100/second
+@RateLimit(key = "api", permits = 100, interval = "1m")   // 100/minute
+@RateLimit(key = "api", permits = 1000, interval = "1h")  // 1000/hour
+@RateLimit(key = "api", permits = 5, interval = "500ms")  // 5 per 500ms
+```
+
+Duration formats:
+- Simple: `500ms`, `30s`, `5m`, `1h`
+- ISO-8601: `PT30S`, `PT5M`, `PT1H`
+
+---
+
+#### type
+
+The scope of rate limiting.
+
+| Value | Description |
+|-------|-------------|
+| `OVERALL` | Permits shared across all clients/instances (default) |
+| `PER_CLIENT` | Each Redisson client instance gets its own quota |
+
+```java
+// Shared across all instances
+@RateLimit(key = "api", permits = 100, interval = "1m", type = RateType.OVERALL)
+
+// Each instance gets its own limit
+@RateLimit(key = "api", permits = 100, interval = "1m", type = RateType.PER_CLIENT)
+```
+
+See: [Rate Limiting](Rate-Limiting)
+
+---
+
+#### mode
+
+How to handle permit acquisition.
+
+| Value | Description |
+|-------|-------------|
+| `SKIP_IMMEDIATELY` | Fail instantly if rate limit exceeded (default) |
+| `WAIT_AND_SKIP` | Wait up to `waitTime` before failing |
+
+```java
+// Fail immediately
+@RateLimit(key = "api", permits = 100, interval = "1m", mode = AcquisitionMode.SKIP_IMMEDIATELY)
+
+// Wait then fail
+@RateLimit(
+    key = "api",
+    permits = 100,
+    interval = "1m",
+    mode = AcquisitionMode.WAIT_AND_SKIP,
+    waitTime = "5s"
+)
+```
+
+See: [Lock Acquisition Modes](Lock-Acquisition-Modes)
+
+---
+
+#### waitTime
+
+How long to wait in `WAIT_AND_SKIP` mode.
+
+| Value | Meaning |
+|-------|---------|
+| `""` (empty) | Use global config (default) |
+| Duration string | Override for this method |
+
+```java
+@RateLimit(
+    key = "api",
+    permits = 100,
+    interval = "1m",
+    mode = AcquisitionMode.WAIT_AND_SKIP,
+    waitTime = "5s"
+)
+```
+
+Only effective when `mode = WAIT_AND_SKIP`.
+
+---
+
+#### skipHandler
+
+Handler invoked when rate limit is exceeded. Handlers are resolved as Spring beans first (supporting dependency injection), with reflection fallback.
+
+| Value | Description |
+|-------|-------------|
+| `RateLimitThrowExceptionHandler.class` | Throw `RateLimitExceededException` (default) |
+| `RateLimitReturnDefaultHandler.class` | Return null/0/false/Optional.empty() |
+| Custom class | Your implementation (can be a `@Component`) |
+
+```java
+@RateLimit(key = "api", permits = 100, interval = "1m")  // Throws exception
+@RateLimit(key = "api", permits = 100, interval = "1m", skipHandler = RateLimitReturnDefaultHandler.class)
+@RateLimit(key = "api", permits = 100, interval = "1m", skipHandler = MyCustomHandler.class)
+```
+
+See: [Skip Handlers](Skip-Handlers)
+
+---
+
 ## Enums
 
 ### LockType
@@ -395,6 +563,17 @@ public enum LeaseExpirationBehavior {
     LOG_WARNING,     // Log warning message
     THROW_EXCEPTION, // Throw LeaseExpiredException/SemaphoreLeaseExpiredException
     IGNORE           // Do nothing
+}
+```
+
+### RateType
+
+Used by `@RateLimit` to determine how permits are distributed.
+
+```java
+public enum RateType {
+    OVERALL,    // Permits shared across all clients/instances (default)
+    PER_CLIENT  // Each Redisson client instance gets its own quota
 }
 ```
 
@@ -456,6 +635,34 @@ public record SemaphoreContext(
     Object[] args,        // Method arguments
     Class<?> returnType,  // Method return type
     String permitId       // Permit ID if acquired, null otherwise
+) { }
+```
+
+### RateLimitSkipHandler
+
+```java
+public interface RateLimitSkipHandler {
+    /**
+     * Handle rate limit exceeded.
+     *
+     * @param context Information about the rate limiter and method
+     * @return Value to return from the method, or throw exception
+     */
+    Object handle(RateLimitContext context);
+}
+```
+
+### RateLimitContext
+
+```java
+import in.riido.locksmith.models.RateLimitContext;
+
+public record RateLimitContext(
+    String rateLimitKey,  // Full Redis key
+    String methodName,    // Formatted method name
+    Method method,        // Reflection Method object
+    Object[] args,        // Method arguments
+    Class<?> returnType   // Method return type
 ) { }
 ```
 
@@ -521,6 +728,17 @@ public class SemaphoreConfigurationException extends RuntimeException {
 }
 ```
 
+### RateLimitExceededException
+
+Thrown by `RateLimitThrowExceptionHandler` when rate limit is exceeded.
+
+```java
+public class RateLimitExceededException extends RuntimeException {
+    public String getRateLimitKey() { }
+    public String getMethodName() { }
+}
+```
+
 ---
 
 ## Configuration Properties
@@ -528,21 +746,34 @@ public class SemaphoreConfigurationException extends RuntimeException {
 ```java
 public record LocksmithProperties(
     LockProperties lock,
-    SemaphoreProperties semaphore
+    SemaphoreProperties semaphore,
+    RateLimitProperties rateLimit
 ) { }
 
 public record LockProperties(
+    Boolean enabled,     // Default: true
     Duration leaseTime,  // Default: 10 minutes
     Duration waitTime,   // Default: 60 seconds
     String keyPrefix,    // Default: "lock:"
-    Boolean debug        // Default: false
+    Boolean debug,       // Default: false
+    Boolean metricsEnabled  // Default: false
 ) { }
 
 public record SemaphoreProperties(
+    Boolean enabled,     // Default: true
     Duration leaseTime,  // Default: 5 minutes
     Duration waitTime,   // Default: 60 seconds
     String keyPrefix,    // Default: "semaphore:"
-    Boolean debug        // Default: false
+    Boolean debug,       // Default: false
+    Boolean metricsEnabled  // Default: false
+) { }
+
+public record RateLimitProperties(
+    Boolean enabled,     // Default: true
+    Duration waitTime,   // Default: 60 seconds
+    String keyPrefix,    // Default: "ratelimit:"
+    Boolean debug,       // Default: false
+    Boolean metricsEnabled  // Default: false
 ) { }
 ```
 
@@ -551,15 +782,25 @@ YAML configuration:
 ```yaml
 locksmith:
   lock:
+    enabled: true
     lease-time: 10m
     wait-time: 60s
     key-prefix: "lock:"
     debug: false
+    metrics-enabled: false
   semaphore:
+    enabled: true
     lease-time: 5m
     wait-time: 60s
     key-prefix: "semaphore:"
     debug: false
+    metrics-enabled: false
+  rate-limit:
+    enabled: true
+    wait-time: 60s
+    key-prefix: "ratelimit:"
+    debug: false
+    metrics-enabled: false
 ```
 
 See: [Configuration](Configuration)
@@ -620,6 +861,34 @@ public class ApiService {
     @DistributedSemaphore(key = "api-pool", permits = 5)
     public Response callApiSimple() {
         return doApiCall("default");
+    }
+}
+```
+
+### Rate Limit Example
+
+```java
+@Service
+public class RateLimitedService {
+
+    @RateLimit(
+        key = "#{'user-' + #userId}",
+        permits = 100,
+        interval = "1m",
+        type = RateType.OVERALL,
+        mode = AcquisitionMode.WAIT_AND_SKIP,
+        waitTime = "5s",
+        skipHandler = RateLimitThrowExceptionHandler.class
+    )
+    public Response processUserRequest(String userId) {
+        // Call with all options specified
+        return doProcess(userId);
+    }
+
+    // Minimal form with defaults (10 permits per second)
+    @RateLimit(key = "api-endpoint")
+    public Response processRequestSimple() {
+        return doProcess("default");
     }
 }
 ```

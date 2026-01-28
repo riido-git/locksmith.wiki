@@ -1,6 +1,6 @@
 # Skip Handlers
 
-Skip handlers define what happens when a lock or semaphore permit cannot be acquired. Locksmith provides built-in handlers and supports custom implementations for both locks and semaphores.
+Skip handlers define what happens when a lock, semaphore permit, or rate limit cannot be acquired. Locksmith provides built-in handlers and supports custom implementations for locks, semaphores, and rate limits.
 
 ## How It Works
 
@@ -281,6 +281,118 @@ public class QueueSemaphoreHandler implements SemaphoreSkipHandler {
 
 ---
 
+## Rate Limit Skip Handlers
+
+### Built-in Rate Limit Handlers
+
+#### RateLimitThrowExceptionHandler (Default)
+
+Throws `RateLimitExceededException`:
+
+```java
+@RateLimit(key = "api", permits = 100, interval = "1m")  // Uses RateLimitThrowExceptionHandler by default
+public void api() { }
+
+// Equivalent to:
+@RateLimit(key = "api", permits = 100, interval = "1m", skipHandler = RateLimitThrowExceptionHandler.class)
+public void api() { }
+```
+
+Calling code must handle the exception:
+
+```java
+try {
+    service.api();
+} catch (RateLimitExceededException e) {
+    log.warn("Rate limit exceeded: {}", e.getRateLimitKey());
+    // Retry later, return cached value, etc.
+}
+```
+
+#### RateLimitReturnDefaultHandler
+
+Returns type-appropriate default values (same as `LockReturnDefaultHandler`):
+
+```java
+@RateLimit(key = "api", permits = 100, interval = "1m", skipHandler = RateLimitReturnDefaultHandler.class)
+public String getData() {
+    return fetchData();
+}
+// If rate limit exceeded: returns null
+```
+
+### RateLimitContext
+
+The context passed to rate limit skip handlers:
+
+```java
+import in.riido.locksmith.models.RateLimitContext;
+
+public record RateLimitContext(
+    String rateLimitKey, // Full Redis key: "ratelimit:my-api"
+    String methodName,   // Formatted: "MyService.myMethod"
+    Method method,       // java.lang.reflect.Method
+    Object[] args,       // Method arguments
+    Class<?> returnType  // Method return type
+) { }
+```
+
+### Custom Rate Limit Skip Handlers
+
+Implement `RateLimitSkipHandler` for custom behavior:
+
+```java
+public interface RateLimitSkipHandler {
+    Object handle(RateLimitContext context);
+}
+```
+
+#### Example: HTTP 429 Response
+
+```java
+public class Http429Handler implements RateLimitSkipHandler {
+
+    @Override
+    public Object handle(RateLimitContext context) {
+        log.warn("Rate limit exceeded: {} for method {}",
+            context.rateLimitKey(), context.methodName());
+
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+            .header("Retry-After", "60")
+            .body("Rate limit exceeded. Please retry later.");
+    }
+}
+
+@RateLimit(key = "public-api", permits = 100, interval = "1m", skipHandler = Http429Handler.class)
+public ResponseEntity<?> publicApi() {
+    return ResponseEntity.ok(data);
+}
+```
+
+#### Example: Queue for Retry
+
+```java
+public class QueueRateLimitHandler implements RateLimitSkipHandler {
+
+    private final RetryQueue retryQueue;
+
+    public QueueRateLimitHandler(RetryQueue retryQueue) {
+        this.retryQueue = retryQueue;
+    }
+
+    @Override
+    public Object handle(RateLimitContext context) {
+        log.info("Rate limited, queuing {} for later", context.methodName());
+
+        retryQueue.enqueue(context.args());
+
+        return new AsyncResult("Request queued for processing");
+    }
+}
+```
+
+---
+
 ## Real-World Patterns
 
 ### Pattern: Graceful Degradation
@@ -471,12 +583,13 @@ public class LoggingSkipHandler implements LockSkipHandler {
 
 ### 1. Choose Handler Based on Use Case
 
-| Scenario | Lock Handler | Semaphore Handler |
-|----------|--------------|-------------------|
-| Critical operations | `LockThrowExceptionHandler` | `SemaphoreThrowExceptionHandler` |
-| Scheduled jobs | `LockReturnDefaultHandler` | `SemaphoreReturnDefaultHandler` |
-| User-facing with fallback | Custom handler | Custom handler |
-| Monitoring required | Custom handler with metrics | Custom handler with metrics |
+| Scenario | Lock Handler | Semaphore Handler | Rate Limit Handler |
+|----------|--------------|-------------------|-------------------|
+| Critical operations | `LockThrowExceptionHandler` | `SemaphoreThrowExceptionHandler` | `RateLimitThrowExceptionHandler` |
+| Scheduled jobs | `LockReturnDefaultHandler` | `SemaphoreReturnDefaultHandler` | `RateLimitReturnDefaultHandler` |
+| User-facing with fallback | Custom handler | Custom handler | Custom handler |
+| API endpoints | - | - | Custom HTTP 429 handler |
+| Monitoring required | Custom handler with metrics | Custom handler with metrics | Custom handler with metrics |
 
 ### 2. Keep Handlers Fast
 

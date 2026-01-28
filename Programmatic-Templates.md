@@ -1,15 +1,15 @@
 # Programmatic Templates
 
-While annotations provide a declarative approach, sometimes you need programmatic control over lock and semaphore operations. Locksmith provides template classes for these scenarios.
+While annotations provide a declarative approach, sometimes you need programmatic control over lock, semaphore, and rate limit operations. Locksmith provides template classes for these scenarios.
 
 ## When to Use Templates
 
 Use the programmatic API when:
 
-- Lock/semaphore keys are determined at runtime in complex ways
+- Lock/semaphore/rate limit keys are determined at runtime in complex ways
 - You need fine-grained control over acquisition and release timing
 - Annotations don't fit your use case (e.g., non-method boundaries)
-- You want to conditionally acquire locks based on runtime state
+- You want to conditionally acquire locks or check rate limits based on runtime state
 
 ## LocksmithLockTemplate
 
@@ -205,9 +205,112 @@ String result = semaphoreTemplate.forKey("api-calls", 5)
     });
 ```
 
+## LocksmithRateLimitTemplate
+
+The `LocksmithRateLimitTemplate` provides programmatic access to distributed rate limiters.
+
+### Injection
+
+```java
+@Service
+public class ApiService {
+
+    private final LocksmithRateLimitTemplate rateLimitTemplate;
+
+    public ApiService(LocksmithRateLimitTemplate rateLimitTemplate) {
+        this.rateLimitTemplate = rateLimitTemplate;
+    }
+}
+```
+
+### Simple Usage
+
+#### Try-Acquire Pattern
+
+```java
+// Check if rate limit allows the request (10 permits per second by default)
+if (rateLimitTemplate.tryAcquire("api-endpoint")) {
+    // Within rate limit
+    processRequest();
+} else {
+    // Rate limit exceeded
+    log.info("Rate limit exceeded");
+}
+```
+
+#### Callback Pattern (Recommended)
+
+The callback pattern provides cleaner code:
+
+```java
+String result = rateLimitTemplate.executeWithRateLimit("api-endpoint", () -> {
+    // Rate limited operation
+    return processRequest();
+});
+
+if (result == null) {
+    // Rate limit was exceeded
+    log.info("Rate limited");
+}
+```
+
+### Builder API for Advanced Options
+
+Use the builder when you need custom permits, intervals, or rate types:
+
+#### Custom Permits and Interval
+
+```java
+boolean acquired = rateLimitTemplate.forKey("api-endpoint")
+    .permits(100)                        // 100 requests
+    .interval(Duration.ofMinutes(1))     // per minute
+    .tryAcquire();
+```
+
+#### Rate Types
+
+```java
+// Overall - shared across all instances (default)
+rateLimitTemplate.forKey("global-api")
+    .permits(100)
+    .interval(Duration.ofMinutes(1))
+    .rateType(RateType.OVERALL)
+    .execute(() -> callApi());
+
+// Per-client - each instance gets its own quota
+rateLimitTemplate.forKey("instance-api")
+    .permits(100)
+    .interval(Duration.ofMinutes(1))
+    .rateType(RateType.PER_CLIENT)
+    .execute(() -> callApi());
+```
+
+#### Wait for Permit
+
+```java
+boolean acquired = rateLimitTemplate.forKey("api-endpoint")
+    .permits(100)
+    .interval(Duration.ofMinutes(1))
+    .waitTime(Duration.ofSeconds(5))  // Wait up to 5 seconds for a permit
+    .tryAcquire();
+```
+
+#### Full Builder Example
+
+```java
+String result = rateLimitTemplate.forKey("user-api")
+    .permits(100)
+    .interval(Duration.ofMinutes(1))
+    .rateType(RateType.OVERALL)
+    .waitTime(Duration.ofSeconds(5))
+    .execute(() -> {
+        return processUserRequest();
+    });
+```
+
 ## Key Prefixes
 
-Both templates automatically apply the configured key prefixes. For example:
+All templates automatically apply the configured key prefixes. For example:
 
 ```yaml
 locksmith:
@@ -215,13 +318,17 @@ locksmith:
     key-prefix: "myapp:lock:"
   semaphore:
     key-prefix: "myapp:sem:"
+  rate-limit:
+    key-prefix: "myapp:rl:"
 ```
 
-When you call `lockTemplate.tryLock("orders")`, the actual Redis key will be `myapp:lock:orders`.
+- `lockTemplate.tryLock("orders")` → Redis key: `myapp:lock:orders`
+- `semaphoreTemplate.tryAcquirePermit("pool", 5)` → Redis key: `myapp:sem:pool`
+- `rateLimitTemplate.tryAcquire("api")` → Redis key: `myapp:rl:api`
 
 ## Thread Safety
 
-Both templates are thread-safe and can be safely shared across threads. They are also compatible with virtual threads (Project Loom).
+All templates are thread-safe and can be safely shared across threads. They are also compatible with virtual threads (Project Loom).
 
 ## Comparison: Annotations vs Templates
 
@@ -236,14 +343,14 @@ Both templates are thread-safe and can be safely shared across threads. They are
 
 ### When to Use Each
 
-**Use annotations** (`@DistributedLock`, `@DistributedSemaphore`) for:
-- Method-level locking with known keys
+**Use annotations** (`@DistributedLock`, `@DistributedSemaphore`, `@RateLimit`) for:
+- Method-level locking/rate limiting with known keys
 - Simple SpEL expressions for dynamic keys
 - Clean, declarative code
 
-**Use templates** (`LocksmithLockTemplate`, `LocksmithSemaphoreTemplate`) for:
+**Use templates** (`LocksmithLockTemplate`, `LocksmithSemaphoreTemplate`, `LocksmithRateLimitTemplate`) for:
 - Complex key generation logic
-- Conditional locking based on runtime state
+- Conditional locking/rate limiting based on runtime state
 - Non-method boundaries (e.g., within loops, across method calls)
 - Maximum control over timing and behavior
 
@@ -251,6 +358,7 @@ Both templates are thread-safe and can be safely shared across threads. They are
 
 - [Distributed Locks](Distributed-Locks) - Annotation-based locking
 - [Distributed Semaphores](Distributed-Semaphores) - Annotation-based semaphores
+- [Rate Limiting](Rate-Limiting) - Annotation-based rate limiting
 - [Lock Types](Lock-Types) - REENTRANT, READ, and WRITE locks
 - [Auto-Renew Lease Time](Auto-Renew-Lease-Time) - Automatic lease extension
 - [Configuration](Configuration) - Configure defaults and key prefixes

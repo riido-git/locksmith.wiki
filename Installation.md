@@ -10,7 +10,7 @@ Add the Locksmith starter to your `pom.xml`:
 <dependency>
     <groupId>in.riido</groupId>
     <artifactId>locksmith-spring-boot-starter</artifactId>
-    <version>2.0.0</version>
+    <version>2.1.0</version>
 </dependency>
 ```
 
@@ -24,7 +24,7 @@ Locksmith requires Redisson and AspectJ. Add these to your project:
 <dependency>
     <groupId>org.redisson</groupId>
     <artifactId>redisson</artifactId>
-    <version>4.0.0</version>
+    <version>4.1.0</version>
 </dependency>
 
 <dependency>
@@ -40,16 +40,16 @@ Locksmith requires Redisson and AspectJ. Add these to your project:
 For Gradle projects, add to your `build.gradle`:
 
 ```groovy
-implementation 'in.riido:locksmith-spring-boot-starter:2.0.0'
-implementation 'org.redisson:redisson:4.0.0'
+implementation 'in.riido:locksmith-spring-boot-starter:2.1.0'
+implementation 'org.redisson:redisson:4.1.0'
 implementation 'org.aspectj:aspectjweaver'
 ```
 
 Or in Kotlin DSL (`build.gradle.kts`):
 
 ```kotlin
-implementation("in.riido:locksmith-spring-boot-starter:2.0.0")
-implementation("org.redisson:redisson:4.0.0")
+implementation("in.riido:locksmith-spring-boot-starter:2.1.0")
+implementation("org.redisson:redisson:4.1.0")
 implementation("org.aspectj:aspectjweaver")
 ```
 
@@ -59,11 +59,11 @@ Here's a complete example with all dependencies:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0"
+<project xmlns="http://maven.apache.org/POM/4.1.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
-                             http://maven.apache.org/xsd/maven-4.0.0.xsd">
-    <modelVersion>4.0.0</modelVersion>
+         xsi:schemaLocation="http://maven.apache.org/POM/4.1.0
+                             http://maven.apache.org/xsd/maven-4.1.0.xsd">
+    <modelVersion>4.1.0</modelVersion>
 
     <parent>
         <groupId>org.springframework.boot</groupId>
@@ -90,14 +90,14 @@ Here's a complete example with all dependencies:
         <dependency>
             <groupId>in.riido</groupId>
             <artifactId>locksmith-spring-boot-starter</artifactId>
-            <version>2.0.0</version>
+            <version>2.1.0</version>
         </dependency>
 
         <!-- Redisson (required) -->
         <dependency>
             <groupId>org.redisson</groupId>
             <artifactId>redisson</artifactId>
-            <version>4.0.0</version>
+            <version>4.1.0</version>
         </dependency>
 
         <!-- AspectJ (required) -->
@@ -133,6 +133,7 @@ INFO  Initializing locksmith with properties: LocksmithProperties[lock=LockPrope
 
 | Locksmith | Spring Boot | Java | Redisson |
 |-----------|-------------|------|----------|
+| 2.1.x     | 4.0.x       | 17+  | 4.0.x+   |
 | 2.0.x     | 4.0.x       | 17+  | 4.0.x    |
 | 1.4.x     | 4.0.x       | 17+  | 4.0.x    |
 | 1.3.x     | 4.0.x       | 17+  | 4.0.x    |
@@ -169,3 +170,4 @@ See [Configuration](Configuration) for complete details.
 1. [Configure Redis connection](Configuration)
 2. [Add your first distributed lock](Distributed-Locks)
 3. [Add your first distributed semaphore](Distributed-Semaphores)
+4. [Add rate limiting](Rate-Limiting)

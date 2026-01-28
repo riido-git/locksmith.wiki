@@ -1,6 +1,6 @@
 # Locksmith
 
-**Locksmith** is a Spring Boot starter for Redis-based distributed locking and semaphores using annotations. It provides coordination primitives that work across all servers in your distributed system.
+**Locksmith** is a Spring Boot starter for Redis-based distributed locking, semaphores, and rate limiting using annotations. It provides coordination primitives that work across all servers in your distributed system.
 
 ## Why Distributed Coordination?
 
@@ -11,12 +11,13 @@ In distributed systems, multiple instances of your application run simultaneousl
 - Overwhelm external APIs with too many concurrent requests
 - Create race conditions in critical business logic
 
-Locksmith solves these problems with two powerful annotations:
+Locksmith solves these problems with three powerful annotations:
 
 | Annotation | Use Case |
 |------------|----------|
 | `@DistributedLock` | **Exclusive access** - Only one instance executes at a time |
 | `@DistributedSemaphore` | **Limited concurrency** - Up to N instances execute simultaneously |
+| `@RateLimit` | **Rate limiting** - Control request throughput over time |
 
 ## Quick Examples
 
@@ -42,18 +43,30 @@ public void callExternalApi() {
 }
 ```
 
+### Rate Limiting
+
+Limit requests to 100 per minute:
+
+```java
+@RateLimit(key = "api-endpoint", permits = 100, interval = "1m")
+public Response handleRequest() {
+    // At most 100 requests per minute
+}
+```
+
 ## Features
 
-| Feature | Locks | Semaphores |
-|---------|:-----:|:----------:|
-| [Dynamic Keys with SpEL](Dynamic-Keys-with-SpEL) | Yes | Yes |
-| [Acquisition Modes](Lock-Acquisition-Modes) | Yes | Yes |
-| [Lease Expiration Detection](Lease-Expiration-Detection) | Yes | Yes |
-| [Custom Skip Handlers](Skip-Handlers) | Yes | Yes |
-| [Programmatic Templates](Programmatic-Templates) | Yes | Yes |
-| [Micrometer Metrics](Micrometer-Metrics) | Yes | Yes |
-| [Lock Types (Read/Write)](Lock-Types) | Yes | - |
-| [Auto-Renew Lease](Auto-Renew-Lease-Time) | Yes | - |
+| Feature | Locks | Semaphores | Rate Limits |
+|---------|:-----:|:----------:|:-----------:|
+| [Dynamic Keys with SpEL](Dynamic-Keys-with-SpEL) | Yes | Yes | Yes |
+| [Acquisition Modes](Lock-Acquisition-Modes) | Yes | Yes | Yes |
+| [Lease Expiration Detection](Lease-Expiration-Detection) | Yes | Yes | - |
+| [Custom Skip Handlers](Skip-Handlers) | Yes | Yes | Yes |
+| [Programmatic Templates](Programmatic-Templates) | Yes | Yes | Yes |
+| [Micrometer Metrics](Micrometer-Metrics) | Yes | Yes | Yes |
+| [Lock Types (Read/Write)](Lock-Types) | Yes | - | - |
+| [Auto-Renew Lease](Auto-Renew-Lease-Time) | Yes | - | - |
+| [Rate Types (Overall/Per-Client)](Rate-Limiting) | - | - | Yes |
 
 ## Requirements
 
@@ -71,6 +84,7 @@ Then choose your coordination primitive:
 
 - **[Distributed Locks](Distributed-Locks)** - Exclusive access to resources
 - **[Distributed Semaphores](Distributed-Semaphores)** - Limited concurrent access
+- **[Rate Limiting](Rate-Limiting)** - Control request throughput
 
 ## Documentation
 
@@ -87,15 +101,18 @@ Then choose your coordination primitive:
 ### Distributed Semaphores
 - [Distributed Semaphores](Distributed-Semaphores) - Getting started with semaphores
 
+### Rate Limiting
+- [Rate Limiting](Rate-Limiting) - Getting started with rate limiting
+
 ### Programmatic API
-- [Programmatic Templates](Programmatic-Templates) - Template classes for programmatic lock and semaphore access
+- [Programmatic Templates](Programmatic-Templates) - Template classes for programmatic lock, semaphore, and rate limit access
 
 ### Shared Features
 - [Dynamic Keys with SpEL](Dynamic-Keys-with-SpEL) - Runtime key resolution
 - [Lock Acquisition Modes](Lock-Acquisition-Modes) - Skip immediately or wait
 - [Lease Expiration Detection](Lease-Expiration-Detection) - Detect expired leases
 - [Skip Handlers](Skip-Handlers) - Custom failure handling
-- [Micrometer Metrics](Micrometer-Metrics) - Monitor lock and semaphore operations
+- [Micrometer Metrics](Micrometer-Metrics) - Monitor lock, semaphore, and rate limit operations
 
 ### Help
 - [High Concurrency Best Practices](High-Concurrency-Best-Practices) - Virtual threads, connection pools, and contention

@@ -1,6 +1,6 @@
 # High Concurrency Best Practices
 
-This guide covers best practices for using Locksmith in highly concurrent applications, including virtual threads (Java 21+), high-throughput scenarios, and extreme load conditions.
+This guide covers best practices for using Locksmith (locks, semaphores, and rate limiters) in highly concurrent applications, including virtual threads (Java 21+), high-throughput scenarios, and extreme load conditions.
 
 ---
 
@@ -276,4 +276,5 @@ jcmd <PID> Thread.dump_to_file -format=text /tmp/threads.txt
 - [Configuration](Configuration) - Full configuration reference
 - [Lock Acquisition Modes](Lock-Acquisition-Modes) - SKIP_IMMEDIATELY vs WAIT_AND_SKIP
 - [Skip Handlers](Skip-Handlers) - Custom failure handling
+- [Rate Limiting](Rate-Limiting) - Control request throughput
 - [Troubleshooting](Troubleshooting) - Common issues and solutions

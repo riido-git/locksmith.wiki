@@ -159,7 +159,7 @@ locksmith.rate-limit.metrics-enabled=false
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `locksmith.lock.enabled` | Boolean | `true` | Enable/disable lock aspect and template |
+| `locksmith.lock.enabled` | Boolean | `true` | Enable/disable lock aspect and template. When `false`, `@DistributedLock` methods execute without acquiring locks. |
 | `locksmith.lock.lease-time` | Duration | `10m` | How long a lock is held before auto-release |
 | `locksmith.lock.wait-time` | Duration | `60s` | How long to wait in WAIT_AND_SKIP mode |
 | `locksmith.lock.key-prefix` | String | `lock:` | Prefix added to all lock keys in Redis |
@@ -170,7 +170,7 @@ locksmith.rate-limit.metrics-enabled=false
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `locksmith.semaphore.enabled` | Boolean | `true` | Enable/disable semaphore aspect and template |
+| `locksmith.semaphore.enabled` | Boolean | `true` | Enable/disable semaphore aspect and template. When `false`, `@DistributedSemaphore` methods execute without acquiring permits. |
 | `locksmith.semaphore.lease-time` | Duration | `5m` | How long a permit is held before auto-release |
 | `locksmith.semaphore.wait-time` | Duration | `60s` | How long to wait in WAIT_AND_SKIP mode |
 | `locksmith.semaphore.key-prefix` | String | `semaphore:` | Prefix added to all semaphore keys in Redis |
@@ -181,7 +181,7 @@ locksmith.rate-limit.metrics-enabled=false
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `locksmith.rate-limit.enabled` | Boolean | `true` | Enable/disable rate limit aspect and template |
+| `locksmith.rate-limit.enabled` | Boolean | `true` | Enable/disable rate limit aspect and template. When `false`, `@RateLimit` methods execute without rate limiting. |
 | `locksmith.rate-limit.wait-time` | Duration | `60s` | How long to wait in WAIT_AND_SKIP mode |
 | `locksmith.rate-limit.key-prefix` | String | `ratelimit:` | Prefix added to all rate limit keys in Redis |
 | `locksmith.rate-limit.debug` | Boolean | `false` | Enable detailed debug logging |
@@ -373,6 +373,63 @@ logging:
   level:
     in.riido.locksmith: DEBUG
     org.redisson: DEBUG
+```
+
+## Disabling Features
+
+You can disable individual features without removing annotations from your code. When disabled, annotated methods execute normally without acquiring locks, semaphore permits, or checking rate limits.
+
+### Disable All Locks
+
+```yaml
+locksmith:
+  lock:
+    enabled: false  # @DistributedLock annotations have no effect
+```
+
+### Disable All Semaphores
+
+```yaml
+locksmith:
+  semaphore:
+    enabled: false  # @DistributedSemaphore annotations have no effect
+```
+
+### Disable All Rate Limits
+
+```yaml
+locksmith:
+  rate-limit:
+    enabled: false  # @RateLimit annotations have no effect
+```
+
+### Use Cases for Disabling
+
+- **Local development**: Avoid needing Redis during development
+- **Testing**: Run integration tests without distributed coordination
+- **Troubleshooting**: Isolate issues by temporarily disabling features
+- **Gradual rollout**: Enable features selectively per environment
+
+### Per-Environment Example
+
+```yaml
+# application-dev.yml - No Redis needed for local development
+locksmith:
+  lock:
+    enabled: false
+  semaphore:
+    enabled: false
+  rate-limit:
+    enabled: false
+
+# application-prod.yml - Full distributed coordination
+locksmith:
+  lock:
+    enabled: true
+  semaphore:
+    enabled: true
+  rate-limit:
+    enabled: true
 ```
 
 ## Validation

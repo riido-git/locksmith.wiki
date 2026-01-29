@@ -188,7 +188,7 @@ public class MyService {
     }
 
     public void doWork() {
-        lockTemplate.lock("my-key")
+        lockTemplate.forKey("my-key")
             .leaseTime(Duration.ofMinutes(5))
             .execute(() -> {
                 // Metrics are automatically recorded

@@ -132,7 +132,7 @@ public class LeaseExpiredException extends RuntimeException {
 public class PaymentService {
 
     @DistributedLock(
-        key = "'payment-' + #orderId",
+        key = "#{'payment-' + #orderId}",
         leaseTime = "5m",
         onLeaseExpired = LeaseExpirationBehavior.THROW_EXCEPTION
     )
@@ -181,7 +181,7 @@ public class BatchService {
 public class IdempotentService {
 
     @DistributedLock(
-        key = "'sync-' + #resourceId",
+        key = "#{'sync-' + #resourceId}",
         leaseTime = "10m",
         onLeaseExpired = LeaseExpirationBehavior.IGNORE
     )
@@ -298,7 +298,7 @@ Set up alerts for lease expiration warnings:
 
 ```java
 // Variable duration: use auto-renew
-@DistributedLock(key = "batch-' + #batchId", autoRenew = true)
+@DistributedLock(key = "#{'batch-' + #batchId}", autoRenew = true)
 public void processBatch(String batchId) {
     // Could be 1 minute or 1 hour depending on batch size
 }

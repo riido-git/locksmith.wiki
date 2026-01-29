@@ -196,7 +196,7 @@ public class PaymentService {
 
     // Critical: wait for lock, fail if timeout
     @DistributedLock(
-        key = "'payment-' + #orderId",
+        key = "#{'payment-' + #orderId}",
         mode = AcquisitionMode.WAIT_AND_SKIP,
         waitTime = "30s"
     )
@@ -234,7 +234,7 @@ public class ReportService {
 
     // User-facing: wait reasonable time
     @DistributedLock(
-        key = "'report-' + #reportType",
+        key = "#{'report-' + #reportType}",
         mode = AcquisitionMode.WAIT_AND_SKIP,
         waitTime = "2m"
     )

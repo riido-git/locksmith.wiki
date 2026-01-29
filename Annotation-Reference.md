@@ -751,7 +751,7 @@ public record LocksmithProperties(
 ) { }
 
 public record LockProperties(
-    Boolean enabled,     // Default: true
+    Boolean enabled,     // Default: true - when false, @DistributedLock has no effect
     Duration leaseTime,  // Default: 10 minutes
     Duration waitTime,   // Default: 60 seconds
     String keyPrefix,    // Default: "lock:"
@@ -760,7 +760,7 @@ public record LockProperties(
 ) { }
 
 public record SemaphoreProperties(
-    Boolean enabled,     // Default: true
+    Boolean enabled,     // Default: true - when false, @DistributedSemaphore has no effect
     Duration leaseTime,  // Default: 5 minutes
     Duration waitTime,   // Default: 60 seconds
     String keyPrefix,    // Default: "semaphore:"
@@ -769,7 +769,7 @@ public record SemaphoreProperties(
 ) { }
 
 public record RateLimitProperties(
-    Boolean enabled,     // Default: true
+    Boolean enabled,     // Default: true - when false, @RateLimit has no effect
     Duration waitTime,   // Default: 60 seconds
     String keyPrefix,    // Default: "ratelimit:"
     Boolean debug,       // Default: false

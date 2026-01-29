@@ -54,7 +54,7 @@ config.setLockWatchdogTimeout(30000); // 30 seconds (default)
 ### Batch Processing
 
 ```java
-@DistributedLock(key = "'batch-' + #batchId", autoRenew = true)
+@DistributedLock(key = "#{'batch-' + #batchId}", autoRenew = true)
 public void processBatch(String batchId) {
     // Could take 1 minute or 1 hour depending on batch size
     List<Item> items = loadBatch(batchId);
@@ -67,7 +67,7 @@ public void processBatch(String batchId) {
 ### External API Calls
 
 ```java
-@DistributedLock(key = "'sync-' + #accountId", autoRenew = true)
+@DistributedLock(key = "#{'sync-' + #accountId}", autoRenew = true)
 public void syncWithExternalService(String accountId) {
     // External service response time is unpredictable
     ExternalData data = externalApi.fetchAll(accountId);
@@ -88,7 +88,7 @@ public void runMigration() {
 ### Report Generation
 
 ```java
-@DistributedLock(key = "'report-' + #reportType", autoRenew = true)
+@DistributedLock(key = "#{'report-' + #reportType}", autoRenew = true)
 public byte[] generateReport(String reportType) {
     // Complex reports with variable data sizes
     return reportBuilder.build(reportType);

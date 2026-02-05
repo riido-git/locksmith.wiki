@@ -1,4 +1,4 @@
-# Auto-Renew Lease Time
+# Auto-Renew Lease Timehttps://github.com/riido-git/locksmith/wiki/Auto-Renew-Lease-Time/_history
 
 The `autoRenew` feature automatically extends your lock's lease time during method execution, eliminating premature lock expiration for long-running or unpredictable tasks.
 
@@ -7,7 +7,7 @@ The `autoRenew` feature automatically extends your lock's lease time during meth
 With a fixed lease time, you face a dilemma:
 
 - **Too short**: Lock expires while your method is still running, allowing another instance to acquire it and potentially corrupt data
-- **Too long**: If your method fails or the instance crashes, the lock stays held unnecessarily, blocking other instances
+- **Too long**: If your instance crashes, the lock stays held unnecessarily, blocking other instances
 
 This is especially problematic for tasks with variable execution times - batch jobs processing different data sizes, external API calls with unpredictable latency, or complex computations.
 

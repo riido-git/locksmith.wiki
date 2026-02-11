@@ -157,7 +157,7 @@ WARN  autoRenew is enabled for [MyService.myMethod] but leaseTime is also specif
 
 ### `onLeaseExpired`
 
-When `autoRenew = true`, `onLeaseExpired` has **no effect** because the lease never expires during execution. A warning is logged if set to anything other than `IGNORE`:
+When `autoRenew = true`, `onLeaseExpired` has **no effect** because the lease never expires during execution. The default `LOG_WARNING` is silently ignored. If explicitly set to `THROW_EXCEPTION`, a warning is logged to alert you that it will have no effect:
 
 ```
 WARN  autoRenew is enabled for [MyService.myMethod] but onLeaseExpired is set to THROW_EXCEPTION.
@@ -229,8 +229,10 @@ logging:
 You'll see:
 
 ```
-DEBUG Lock [lock:my-task] acquired for [MyService.myMethod]
-DEBUG Lock [lock:my-task] released for [MyService.myMethod]
+INFO  Acquiring lock [lock:my-task] for [MyService.myMethod] - type=REENTRANT, mode=SKIP_IMMEDIATELY, leaseTime=PT-0.001S, waitTime=PT1M, autoRenew=true
+INFO  Lock [lock:my-task] acquired for [MyService.myMethod]
+INFO  Method [MyService.myMethod] executed in 5000ms, returnType=void, hasResult=false
+INFO  Lock [lock:my-task] released for [MyService.myMethod]
 ```
 
 To inspect locks in Redis:

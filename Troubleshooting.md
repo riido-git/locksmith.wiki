@@ -642,17 +642,19 @@ locksmith:
 You'll see:
 
 ```
-DEBUG Attempting to acquire lock [lock:my-task] for [MyService.myMethod]
-DEBUG Lock [lock:my-task] acquired for [MyService.myMethod]
-DEBUG Lock [lock:my-task] released for [MyService.myMethod]
+INFO  Acquiring lock [lock:my-task] for [MyService.myMethod] - type=REENTRANT, mode=SKIP_IMMEDIATELY, leaseTime=PT10M, waitTime=PT1M, autoRenew=false
+INFO  Lock [lock:my-task] acquired for [MyService.myMethod]
+INFO  Method [MyService.myMethod] executed in 150ms, returnType=String, hasResult=true
+INFO  Lock [lock:my-task] released for [MyService.myMethod]
 
-DEBUG Acquiring permit from [semaphore:my-pool] for [MyService.myMethod] - permits=5
-DEBUG Permit [abc123] acquired from [semaphore:my-pool] for [MyService.myMethod]
-DEBUG Permit [abc123] released from [semaphore:my-pool] for [MyService.myMethod]
+INFO  Acquiring permit from [semaphore:my-pool] for [MyService.myMethod] - permits=5, mode=SKIP_IMMEDIATELY, leaseTime=PT5M, waitTime=PT1M
+INFO  Permit [abc123] acquired from [semaphore:my-pool] for [MyService.myMethod]
+INFO  Method [MyService.myMethod] executed in 200ms, returnType=void, hasResult=false
+INFO  Permit [abc123] released from [semaphore:my-pool] for [MyService.myMethod]
 
-DEBUG Checking rate limit [ratelimit:api] for [MyService.api] - permits=100, interval=1m
-DEBUG Rate limit permit acquired from [ratelimit:api] for [MyService.api]
-DEBUG Rate limit exceeded [ratelimit:api] for [MyService.api]
+INFO  Checking rate limit [ratelimit:api] for [MyService.api] - permits=100, interval=PT1M, mode=SKIP_IMMEDIATELY, waitTime=PT1M
+INFO  Rate limit permit acquired for [ratelimit:api] in [MyService.api]
+INFO  Method [MyService.api] executed in 50ms, returnType=Response, hasResult=true
 ```
 
 ---

@@ -545,7 +545,7 @@ public enum LockType {
 
 ### AcquisitionMode
 
-Used by both `@DistributedLock` and `@DistributedSemaphore`.
+Used by `@DistributedLock`, `@DistributedSemaphore`, and `@RateLimit`.
 
 ```java
 public enum AcquisitionMode {

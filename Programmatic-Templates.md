@@ -31,30 +31,27 @@ public class MyService {
 }
 ```
 
-### Simple Usage
+### Try-with-resources (Recommended)
 
-#### Try-Finally Pattern
+Use `tryLock()` to get a `LockHandle` that auto-releases on close:
 
 ```java
-if (lockTemplate.tryLock("my-resource")) {
-    try {
-        // Critical section - only one instance executes this
+try (LockHandle handle = lockTemplate.withKey("my-resource").tryLock()) {
+    if (handle.isAcquired()) {
+        // Critical section - lock auto-released on close
         processResource();
-    } finally {
-        lockTemplate.unlock("my-resource");
+    } else {
+        log.info("Resource is busy");
     }
-} else {
-    // Lock not acquired - handle accordingly
-    log.info("Resource is busy");
 }
 ```
 
-#### Callback Pattern (Recommended)
+### Callback Pattern
 
-The callback pattern ensures the lock is always released, even if an exception occurs:
+The callback pattern acquires the lock, executes your code, and releases automatically:
 
 ```java
-String result = lockTemplate.executeWithLock("my-resource", () -> {
+String result = lockTemplate.withKey("my-resource").execute(() -> {
     // Critical section
     return processResource();
 });
@@ -65,45 +62,45 @@ if (result == null) {
 }
 ```
 
-#### Check Lock Status
+### Check Lock Status
 
 ```java
 boolean isLocked = lockTemplate.isLocked("my-resource");
 ```
 
-### Builder API for Advanced Options
-
-Use the builder when you need custom timing, lock types, or auto-renewal:
-
-#### Custom Wait and Lease Time
+### Custom Wait and Lease Time
 
 ```java
-boolean acquired = lockTemplate.forKey("my-resource")
-    .waitTime(Duration.ofSeconds(5))    // Wait up to 5 seconds
-    .leaseTime(Duration.ofMinutes(2))   // Hold for up to 2 minutes
-    .tryLock();
+try (LockHandle handle = lockTemplate.withKey("my-resource")
+        .waitTime(Duration.ofSeconds(5))
+        .leaseTime(Duration.ofMinutes(2))
+        .tryLock()) {
+    if (handle.isAcquired()) {
+        // Work with custom timing
+    }
+}
 ```
 
-#### Lock Types
+### Lock Types
 
 ```java
 // Read lock - multiple readers allowed
-lockTemplate.forKey("shared-data")
+lockTemplate.withKey("shared-data")
     .lockType(LockType.READ)
     .execute(() -> readData());
 
 // Write lock - exclusive access
-lockTemplate.forKey("shared-data")
+lockTemplate.withKey("shared-data")
     .lockType(LockType.WRITE)
     .execute(() -> writeData());
 ```
 
-#### Auto-Renewal
+### Auto-Renewal
 
 For long-running operations where you can't predict the duration:
 
 ```java
-String result = lockTemplate.forKey("long-running-job")
+String result = lockTemplate.withKey("long-running-job")
     .autoRenew()  // Lock will be automatically renewed while held
     .execute(() -> {
         // Long-running operation - lock won't expire
@@ -111,24 +108,27 @@ String result = lockTemplate.forKey("long-running-job")
     });
 ```
 
-#### Full Builder Example
+### Full Builder Example
 
 ```java
-boolean acquired = lockTemplate.forKey("my-resource")
-    .waitTime(Duration.ofSeconds(10))
-    .leaseTime(Duration.ofMinutes(5))
-    .lockType(LockType.WRITE)
-    .tryLock();
-
-if (acquired) {
-    try {
-        // Do work
-    } finally {
-        lockTemplate.forKey("my-resource")
-            .lockType(LockType.WRITE)
-            .unlock();
+try (LockHandle handle = lockTemplate.withKey("my-resource")
+        .waitTime(Duration.ofSeconds(10))
+        .leaseTime(Duration.ofMinutes(5))
+        .lockType(LockType.WRITE)
+        .tryLock()) {
+    if (handle.isAcquired()) {
+        // Critical section - lock auto-released on close
     }
 }
+```
+
+### Manual Unlock
+
+For cases where you need to unlock outside of try-with-resources:
+
+```java
+lockTemplate.unlock("my-resource");
+lockTemplate.unlock("my-resource", LockType.READ);
 ```
 
 ## LocksmithSemaphoreTemplate
@@ -149,33 +149,33 @@ public class ApiService {
 }
 ```
 
-### Simple Usage
+### Try-with-resources (Recommended)
 
-#### Try-Finally Pattern
+Use `tryAcquire()` to get a `PermitHandle` that auto-releases on close:
 
 ```java
 // Limit to 5 concurrent executions across all instances
-String permitId = semaphoreTemplate.tryAcquirePermit("api-calls", 5);
-if (permitId != null) {
-    try {
+try (PermitHandle handle = semaphoreTemplate.withKey("api-calls")
+        .permits(5)
+        .tryAcquire()) {
+    if (handle.isAcquired()) {
         // At most 5 instances execute this simultaneously
         callExternalApi();
-    } finally {
-        semaphoreTemplate.releasePermit("api-calls", permitId);
+    } else {
+        log.info("API rate limit reached");
     }
-} else {
-    // No permit available
-    log.info("API rate limit reached");
 }
 ```
 
-#### Callback Pattern (Recommended)
+### Callback Pattern
 
 ```java
-String result = semaphoreTemplate.executeWithPermit("api-calls", 5, () -> {
-    // At most 5 concurrent executions
-    return callExternalApi();
-});
+String result = semaphoreTemplate.withKey("api-calls")
+    .permits(5)
+    .execute(() -> {
+        // At most 5 concurrent executions
+        return callExternalApi();
+    });
 
 if (result == null) {
     // Permit was not acquired
@@ -183,26 +183,38 @@ if (result == null) {
 }
 ```
 
-### Builder API for Advanced Options
-
-#### Custom Wait and Lease Time
+### Custom Wait and Lease Time
 
 ```java
-String permitId = semaphoreTemplate.forKey("api-calls", 5)
-    .waitTime(Duration.ofSeconds(30))   // Wait up to 30 seconds for a permit
-    .leaseTime(Duration.ofMinutes(1))   // Permit expires after 1 minute
-    .tryAcquire();
+try (PermitHandle handle = semaphoreTemplate.withKey("api-calls")
+        .permits(5)
+        .waitTime(Duration.ofSeconds(30))
+        .leaseTime(Duration.ofMinutes(1))
+        .tryAcquire()) {
+    if (handle.isAcquired()) {
+        callExternalApi();
+    }
+}
 ```
 
-#### Execute with Custom Timing
+### Execute with Custom Timing
 
 ```java
-String result = semaphoreTemplate.forKey("api-calls", 5)
+String result = semaphoreTemplate.withKey("api-calls")
+    .permits(5)
     .waitTime(Duration.ofSeconds(10))
     .leaseTime(Duration.ofMinutes(2))
     .execute(() -> {
         return callExternalApi();
     });
+```
+
+### Manual Release
+
+For cases where you need to release a permit outside of try-with-resources:
+
+```java
+semaphoreTemplate.releasePermit("api-calls", permitId);
 ```
 
 ## LocksmithRateLimitTemplate
@@ -223,13 +235,11 @@ public class ApiService {
 }
 ```
 
-### Simple Usage
-
-#### Try-Acquire Pattern
+### Try-Acquire Pattern
 
 ```java
 // Check if rate limit allows the request (10 permits per second by default)
-if (rateLimitTemplate.tryAcquire("api-endpoint")) {
+if (rateLimitTemplate.withKey("api-endpoint").tryAcquire()) {
     // Within rate limit
     processRequest();
 } else {
@@ -238,12 +248,12 @@ if (rateLimitTemplate.tryAcquire("api-endpoint")) {
 }
 ```
 
-#### Callback Pattern (Recommended)
+### Callback Pattern
 
 The callback pattern provides cleaner code:
 
 ```java
-String result = rateLimitTemplate.executeWithRateLimit("api-endpoint", () -> {
+String result = rateLimitTemplate.withKey("api-endpoint").execute(() -> {
     // Rate limited operation
     return processRequest();
 });
@@ -254,51 +264,47 @@ if (result == null) {
 }
 ```
 
-### Builder API for Advanced Options
-
-Use the builder when you need custom permits, intervals, or rate types:
-
-#### Custom Permits and Interval
+### Custom Permits and Interval
 
 ```java
-boolean acquired = rateLimitTemplate.forKey("api-endpoint")
+boolean acquired = rateLimitTemplate.withKey("api-endpoint")
     .permits(100)                        // 100 requests
     .interval(Duration.ofMinutes(1))     // per minute
     .tryAcquire();
 ```
 
-#### Rate Types
+### Rate Types
 
 ```java
 // Overall - shared across all instances (default)
-rateLimitTemplate.forKey("global-api")
+rateLimitTemplate.withKey("global-api")
     .permits(100)
     .interval(Duration.ofMinutes(1))
     .rateType(RateType.OVERALL)
     .execute(() -> callApi());
 
 // Per-client - each instance gets its own quota
-rateLimitTemplate.forKey("instance-api")
+rateLimitTemplate.withKey("instance-api")
     .permits(100)
     .interval(Duration.ofMinutes(1))
     .rateType(RateType.PER_CLIENT)
     .execute(() -> callApi());
 ```
 
-#### Wait for Permit
+### Wait for Permit
 
 ```java
-boolean acquired = rateLimitTemplate.forKey("api-endpoint")
+boolean acquired = rateLimitTemplate.withKey("api-endpoint")
     .permits(100)
     .interval(Duration.ofMinutes(1))
     .waitTime(Duration.ofSeconds(5))  // Wait up to 5 seconds for a permit
     .tryAcquire();
 ```
 
-#### Full Builder Example
+### Full Builder Example
 
 ```java
-String result = rateLimitTemplate.forKey("user-api")
+String result = rateLimitTemplate.withKey("user-api")
     .permits(100)
     .interval(Duration.ofMinutes(1))
     .rateType(RateType.OVERALL)
@@ -322,9 +328,9 @@ locksmith:
     key-prefix: "myapp:rl:"
 ```
 
-- `lockTemplate.tryLock("orders")` → Redis key: `myapp:lock:orders`
-- `semaphoreTemplate.tryAcquirePermit("pool", 5)` → Redis key: `myapp:sem:pool`
-- `rateLimitTemplate.tryAcquire("api")` → Redis key: `myapp:rl:api`
+- `lockTemplate.withKey("orders").tryLock()` → Redis key: `myapp:lock:orders`
+- `semaphoreTemplate.withKey("pool").permits(5).tryAcquire()` → Redis key: `myapp:sem:pool`
+- `rateLimitTemplate.withKey("api").tryAcquire()` → Redis key: `myapp:rl:api`
 
 ## Thread Safety
 
@@ -338,7 +344,7 @@ All templates are thread-safe and can be safely shared across threads. They are 
 | Dynamic keys at runtime | Via SpEL | Full control |
 | Fine-grained timing control | Limited | Full control |
 | Non-method boundaries | No | Yes |
-| Automatic resource cleanup | Yes | With callback pattern |
+| Automatic resource cleanup | Yes | With try-with-resources or callback |
 | Code readability | High | Medium |
 
 ### When to Use Each

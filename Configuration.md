@@ -440,14 +440,10 @@ Locksmith validates configuration at startup:
 |----------|------------|----------|
 | `lease-time` | Must be positive | 10m (locks), 5m (semaphores) |
 | `wait-time` | Must be non-negative | 60 seconds |
-| `key-prefix` | Must not be blank | `lock:` or `semaphore:` |
+| `key-prefix` | Must not be blank | `lock:`, `semaphore:`, or `ratelimit:` |
 | `debug` | Must be boolean | `false` |
 
-Invalid values are logged as warnings and replaced with defaults:
-
-```
-WARN  Invalid leaseTime: PT0S. Using default: PT10M
-```
+Invalid values are silently replaced with defaults during property binding.
 
 ## Complete Example
 

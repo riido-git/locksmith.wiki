@@ -6,7 +6,7 @@ Skip handlers define what happens when a lock, semaphore permit, or rate limit c
 
 When acquisition fails:
 
-1. Locksmith creates a context object (`LockContext` or `SemaphoreContext`) with method details
+1. Locksmith creates a context object (`LockContext`, `SemaphoreContext`, or `RateLimitContext`) with method details
 2. The configured skip handler's `handle()` method is invoked
 3. The handler returns a value (or throws an exception)
 4. That value becomes the method's return value

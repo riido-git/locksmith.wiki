@@ -45,7 +45,7 @@ The final Redis key is: `{locksmith.lock.key-prefix}{key}`
 |---------------|----------------|-----------|
 | `lock:` | `task` | `lock:task` |
 | `myapp:` | `user-123` | `myapp:user-123` |
-| `lock:` | `#orderId` (="ABC") | `lock:ABC` |
+| `lock:` | `#{#orderId}` (="ABC") | `lock:ABC` |
 
 See: [Dynamic Keys with SpEL](Dynamic-Keys-with-SpEL)
 
@@ -566,11 +566,12 @@ public enum LeaseExpirationBehavior {
 }
 ```
 
-### RateType
+### RateType (from Redisson)
 
-Used by `@RateLimit` to determine how permits are distributed.
+Used by `@RateLimit` to determine how permits are distributed. This enum is provided by Redisson (`org.redisson.api.RateType`), not by Locksmith.
 
 ```java
+// org.redisson.api.RateType
 public enum RateType {
     OVERALL,    // Permits shared across all clients/instances (default)
     PER_CLIENT  // Each Redisson client instance gets its own quota
@@ -736,6 +737,16 @@ Thrown by `RateLimitThrowExceptionHandler` when rate limit is exceeded.
 public class RateLimitExceededException extends RuntimeException {
     public String getRateLimitKey() { }
     public String getMethodName() { }
+}
+```
+
+### RateLimitConfigurationException
+
+Thrown when rate limiter configuration is invalid (e.g., non-positive permits, zero/negative interval).
+
+```java
+public class RateLimitConfigurationException extends RuntimeException {
+    public String getRateLimitKey() { }
 }
 ```
 

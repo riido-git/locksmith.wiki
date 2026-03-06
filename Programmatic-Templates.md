@@ -17,7 +17,7 @@ The `LocksmithLockTemplate` provides programmatic access to distributed locks.
 
 ### Injection
 
-Both templates are auto-configured and can be injected:
+All templates are auto-configured and can be injected:
 
 ```java
 @Service

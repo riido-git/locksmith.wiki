@@ -1,4 +1,4 @@
-# Auto-Renew Lease Timehttps://github.com/riido-git/locksmith/wiki/Auto-Renew-Lease-Time/_history
+# Auto-Renew Lease Time
 
 The `autoRenew` feature automatically extends your lock's lease time during method execution, eliminating premature lock expiration for long-running or unpredictable tasks.
 

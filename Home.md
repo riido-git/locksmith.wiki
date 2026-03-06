@@ -73,7 +73,7 @@ public Response handleRequest() {
 - Java 17 or higher
 - Spring Boot 4.0 or higher
 - Redis server
-- Redisson 4.2 or higher
+- Redisson 4.3 or higher
 
 ## Getting Started
 

@@ -199,7 +199,7 @@ public class MyService {
 
 ## Custom Metrics Bean
 
-You can provide your own `LockMetrics` or `SemaphoreMetrics` bean to customize metric registration:
+You can provide your own `LockMetrics`, `SemaphoreMetrics`, or `RateLimitMetrics` bean to customize metric registration:
 
 ```java
 @Configuration

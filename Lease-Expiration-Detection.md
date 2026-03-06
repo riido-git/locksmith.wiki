@@ -1,6 +1,6 @@
 # Lease Expiration Detection
 
-Locksmith can detect when a method's execution time exceeds the configured lease duration, which may indicate the lock expired during execution.
+Locksmith can detect when a method's execution time exceeds the configured lease duration, which may indicate the lock or semaphore permit expired during execution. This feature is available for both `@DistributedLock` and `@DistributedSemaphore`.
 
 ## The Problem
 
@@ -254,6 +254,35 @@ Timeline:
 ```
 
 > **Note:** Detection is post-hoc. It cannot prevent concurrent execution, only notify you that it might have occurred.
+
+## Semaphore Lease Expiration
+
+The same detection mechanism works for `@DistributedSemaphore`. When a method's execution exceeds the permit's lease time, the configured `onLeaseExpired` behavior is triggered:
+
+```java
+@DistributedSemaphore(
+    key = "api-pool",
+    permits = 5,
+    leaseTime = "5m",
+    onLeaseExpired = LeaseExpirationBehavior.THROW_EXCEPTION
+)
+public void callExternalApi() {
+    // If this takes > 5 minutes, SemaphoreLeaseExpiredException is thrown
+}
+```
+
+Handle the exception:
+
+```java
+try {
+    service.callExternalApi();
+} catch (SemaphoreLeaseExpiredException e) {
+    log.error("Permit expired during execution: {} took {}ms but lease was {}ms",
+        e.getMethodName(), e.getExecutionTimeMs(), e.getLeaseTimeMs());
+}
+```
+
+> **Note:** Unlike locks, semaphores do not support `autoRenew`. Set the lease time generously for long-running operations.
 
 ## Best Practices
 

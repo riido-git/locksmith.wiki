@@ -2,7 +2,7 @@
 
 Common issues and solutions when using Locksmith.
 
-> **Note:** This guide is updated for Locksmith v2.1+. Configuration now uses nested structure (`locksmith.lock.*`, `locksmith.semaphore.*`, and `locksmith.rate-limit.*`). For SpEL expression syntax, use `#{...}` wrapper.
+> **Note:** This guide is updated for Locksmith v3.0+. Configuration uses nested structure (`locksmith.lock.*`, `locksmith.semaphore.*`, and `locksmith.rate-limit.*`). For SpEL expression syntax, use `#{...}` wrapper.
 
 ---
 
@@ -257,7 +257,9 @@ redis-cli DEL "semaphore:my-pool"
 redis-cli DEL "semaphore:my-pool:meta"
 ```
 
-2. Redeploy all instances with the new permit count
+2. Redeploy **all** instances with the new permit count
+
+> **Warning:** Between deleting the Redis keys and completing the redeployment, any running instance that calls the annotated method will reinitialize the semaphore — potentially with the old permit count. Perform this during a maintenance window, or stop all instances before deleting keys.
 
 ---
 
@@ -435,6 +437,55 @@ public void method1() { }
 @RateLimit(key = "external-api", permits = 100, interval = "1m")
 public void method2() { }
 ```
+
+---
+
+### RateLimitConfigurationException
+
+#### Symptom
+
+`RateLimitConfigurationException` thrown at startup or on first request.
+
+#### Causes & Solutions
+
+**1. Invalid permits value**
+
+```java
+// Wrong - permits must be positive
+@RateLimit(key = "api", permits = 0)
+@RateLimit(key = "api", permits = -1)
+
+// Correct
+@RateLimit(key = "api", permits = 100)
+```
+
+**2. Invalid interval value**
+
+```java
+// Wrong - interval must be positive
+@RateLimit(key = "api", permits = 10, interval = "0s")
+@RateLimit(key = "api", permits = 10, interval = "-1s")
+
+// Correct
+@RateLimit(key = "api", permits = 10, interval = "1m")
+```
+
+**3. Rate limiter configuration mismatch across deployments**
+
+Warning: "Rate limiter exists with different settings"
+
+The first instance to use a rate limiter key sets its configuration in Redis. If a later deployment uses the same key with different `permits`, `interval`, or `type`, a warning is logged and the existing configuration is preserved.
+
+To change the configuration:
+
+1. Delete the rate limiter keys in Redis:
+
+```bash
+redis-cli DEL "ratelimit:my-api"
+redis-cli DEL "ratelimit:my-api:rate-meta"
+```
+
+2. Redeploy all instances with the new configuration
 
 ---
 

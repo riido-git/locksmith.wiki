@@ -377,13 +377,15 @@ The first server to use a semaphore key sets its permit count. If another deploy
 
 To change permit count for an existing semaphore:
 1. Delete the Redis keys: `{semaphoreKey}` and `{semaphoreKey}:meta`
-2. Redeploy all instances with the new permit count
+2. Redeploy **all** instances with the new permit count
 
 ```bash
 # Example: Change permits for "semaphore:api-pool"
 redis-cli DEL "semaphore:api-pool"
 redis-cli DEL "semaphore:api-pool:meta"
 ```
+
+> **Warning: Transition window risk.** Between deleting the Redis keys and completing the redeployment, there is a window where instances running the old configuration coexist with the recreated semaphore. During this window, the first instance to call the annotated method will reinitialize the semaphore — potentially with the old permit count if that instance hasn't been redeployed yet. To minimize risk, perform the key deletion and redeployment during a maintenance window or ensure all instances are stopped before deleting keys and restarting with the new configuration.
 
 ## What's Next
 

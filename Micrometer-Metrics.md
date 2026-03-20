@@ -81,14 +81,14 @@ When `locksmith.rate-limit.metrics-enabled=true`, the following metrics are regi
 
 | Metric | Type | Description |
 |--------|------|-------------|
-| `locksmith.ratelimit.acquired` | Counter | Number of successful permit acquisitions |
-| `locksmith.ratelimit.exceeded` | Counter | Number of rate limit exceeded events (tagged by `reason`) |
-| `locksmith.ratelimit.acquisition.time` | Timer | Time taken to acquire the permit |
-| `locksmith.ratelimit.execution.time` | Timer | Method execution time after permit acquired |
+| `locksmith.rate.limit.acquired` | Counter | Number of successful permit acquisitions |
+| `locksmith.rate.limit.exceeded` | Counter | Number of rate limit exceeded events (tagged by `reason`) |
+| `locksmith.rate.limit.acquisition.time` | Timer | Time taken to acquire the permit |
+| `locksmith.rate.limit.execution.time` | Timer | Method execution time after permit acquired |
 
 ### Exceeded Reason Tags
 
-The `locksmith.ratelimit.exceeded` counter is tagged with `reason`:
+The `locksmith.rate.limit.exceeded` counter is tagged with `reason`:
 
 | Tag Value | Description |
 |-----------|-------------|
@@ -113,8 +113,8 @@ Access metrics via:
 GET /actuator/metrics/locksmith.lock.acquired
 GET /actuator/metrics/locksmith.lock.skipped?tag=reason:timeout
 GET /actuator/metrics/locksmith.semaphore.acquired
-GET /actuator/metrics/locksmith.ratelimit.acquired
-GET /actuator/metrics/locksmith.ratelimit.exceeded?tag=reason:immediate
+GET /actuator/metrics/locksmith.rate.limit.acquired
+GET /actuator/metrics/locksmith.rate.limit.exceeded?tag=reason:immediate
 ```
 
 ## Usage with Prometheus
@@ -140,13 +140,13 @@ locksmith_lock_acquired_total 42.0
 locksmith_lock_skipped_total{reason="timeout"} 3.0
 locksmith_lock_skipped_total{reason="immediate"} 7.0
 
-# HELP locksmith_ratelimit_acquired_total Number of successful rate limit permits
-# TYPE locksmith_ratelimit_acquired_total counter
-locksmith_ratelimit_acquired_total 1000.0
+# HELP locksmith_rate_limit_acquired_total Number of successful rate limit permits
+# TYPE locksmith_rate_limit_acquired_total counter
+locksmith_rate_limit_acquired_total 1000.0
 
-# HELP locksmith_ratelimit_exceeded_total Number of rate limit exceeded events
-# TYPE locksmith_ratelimit_exceeded_total counter
-locksmith_ratelimit_exceeded_total{reason="immediate"} 50.0
+# HELP locksmith_rate_limit_exceeded_total Number of rate limit exceeded events
+# TYPE locksmith_rate_limit_exceeded_total counter
+locksmith_rate_limit_exceeded_total{reason="immediate"} 50.0
 ```
 
 ## Grafana Dashboard Example
@@ -166,11 +166,11 @@ rate(locksmith_lock_held_time_seconds_count[5m])
 locksmith_lock_autorenew_active
 
 # Rate limit success rate
-rate(locksmith_ratelimit_acquired_total[5m]) /
-(rate(locksmith_ratelimit_acquired_total[5m]) + rate(locksmith_ratelimit_exceeded_total[5m]))
+rate(locksmith_rate_limit_acquired_total[5m]) /
+(rate(locksmith_rate_limit_acquired_total[5m]) + rate(locksmith_rate_limit_exceeded_total[5m]))
 
 # Rate limit exceeded events per second
-rate(locksmith_ratelimit_exceeded_total[5m])
+rate(locksmith_rate_limit_exceeded_total[5m])
 ```
 
 ## Programmatic Access

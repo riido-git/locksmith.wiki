@@ -1,0 +1,129 @@
+## Renewal stops during a Redis outage or a JVM pause
+
+A lock without `leaseTime` is renewed by Redisson in the background. If Redis becomes unreachable
+while the method runs, or the JVM itself stops for longer than the
+[watchdog timeout](Locks#lease-time), for example in a long garbage-collection pause or a suspended
+container, renewal stops and the key expires after the watchdog timeout (30 seconds by default) while
+the method keeps running. Another instance can then take the lock. The running method is not told.
+The release logs the same WARN as an [outrun fixed lease](Locks#lease-time), with `fixed lease none`
+in place of the lease, or `release failed` if Redis is still unreachable.
+
+## Calls while Redis stalls
+
+With Redisson's defaults (a 3-second timeout, 4 retries), a lock acquire or release blocks about 3
+seconds when Redis stops answering, and so does a semaphore acquire of a key already set up; the
+first semaphore acquire of a key, and a permit release, block about 20 seconds. A call that timed
+out can still take effect once Redis answers again: a lock that nobody holds stays until the
+watchdog timeout (30 seconds), a permit that nobody holds until its lease ends (5 minutes by
+default). With replicas (Sentinel or Cluster), Redisson also waits up to `slavesSyncTimeout` (1
+second by default) for a replica to confirm each write of a lock or permit, and retries, so these
+times can be longer.
+
+## Many keys waited on at once
+
+An acquire with a `waitTime` listens on a Redis pub/sub channel for its key, and Redisson's defaults
+allow 250 such channels per instance (`subscriptionConnectionPoolSize` 50 times
+`subscriptionsPerConnection` 5). When more busy keys are waited on at once, or Redis answers slowly,
+an acquire can throw Redisson's `RedisTimeoutException` ("Unable to acquire subscription lock", or
+"Unable to acquire connection for subscription") instead of returning "not acquired", so
+`onFailure` does not apply. With Redisson's defaults, a lock or semaphore acquire throws once about
+5 to 9 seconds pass without a free channel; if its `waitTime` runs out first, a lock acquire throws
+then, and a semaphore acquire returns "not acquired". An acquire interrupted while waiting returns at
+once, but Redisson keeps its channel until the key is next released or expires, or the wait would
+have ended. For a lock, that is at most the watchdog timeout, 30 seconds by default, if the holder
+took the lock without `leaseTime`, and up to the rest of the holder's `leaseTime` otherwise.
+Interrupted waits therefore count against the limit for a while too. Raise the two settings if you
+wait on many keys at once.
+
+## Redis eviction
+
+A lock key carries an expiry, so Redis may evict a lock that is still held when memory runs short
+under a `volatile-*` or `allkeys-*` `maxmemory-policy`; semaphore keys can go under `allkeys-*`. Run
+the Redis that holds locks with `maxmemory-policy noeviction`. A semaphore is two Redis keys, `<key>`
+and `{<key>}:timeout`; if only one of them is lost, for example to an operator's `DEL`, the count
+can rise above `permits` until an instance restarts or both keys are deleted.
+
+## Waiting is not first come, first served
+
+Redis keeps no queue of waiters. When a lock or a permit is released, Redisson wakes one waiter in
+each instance, and whoever reaches Redis first gets in. Within one instance, waiters get in in the
+order they started waiting. Across instances that order is not kept (in a test, the later of two
+waiting writers won 14 times out of 30), and a caller that arrives at that moment can get in ahead
+of every waiter.
+
+## Read/write locks favour readers
+
+A `READ` lock is granted whenever no `WRITE` lock is held, even while a writer waits, so a steady
+stream of readers can keep a writer out. In a test, a writer's 5-second wait ran out every time
+against 8 overlapping readers, and it got in after 2 to 3 seconds against 4. Use `READ`/`WRITE`
+where reads come with gaps, and give writers a generous `waitTime`.
+
+## Many readers of one key slow Redis
+
+Each `READ` release runs a script that visits every reader holding the key, and Redis serves nothing
+else while it runs: about 0.1 ms with 10 readers, 0.35 ms with 100 and 1.75 ms with 1,000. Keep the
+readers of one key in the hundreds at most.
+
+## Nested acquisitions of one key
+
+In two nested cases on one thread, Redisson 4.7 and 4.8 stop renewing the outer lock, which then
+expires while its method still runs, so another instance can take the key:
+
+- an outer lock without `leaseTime` and a nested acquisition of the same key with a `leaseTime`:
+  once the nested lock is released, the key expires when the nested lease runs out;
+- a `READ` lock taken inside a `WRITE` lock of the same key: once the `READ` lock is released, the
+  `WRITE` lock is no longer renewed.
+
+Give every method that can nest on one key the same `leaseTime` setting, and do not take `READ`
+inside `WRITE` on one key. A `WRITE` inside a `READ` of the same key is never acquired: Redisson
+does not upgrade a read lock.
+
+## A lock stops overlap, not repeats
+
+When two instances run the same scheduled job and one finishes before the other starts, both run
+it: in a test, two instances whose schedules fired 20 ms apart both ran a 5 ms job. Make such a job
+idempotent, or record when it last ran and skip it if that was recent.
+
+## Braces in keys on Redis Cluster
+
+Redis Cluster keeps keys that share a hash tag, such as `{42}` in `order:{42}`, in one slot, and
+Redisson relies on that for the companion keys of a lock or semaphore. On a Cluster client, a full
+key that contains `{` without forming a tag (a `}` after it with at least one character between), or
+that contains `}` but no `{`, throws `LocksmithConfigurationException` before anything is sent, and
+the method does not run; Redis Cluster would otherwise reject the lock's release, leaving the lock
+taken until it expires, and every call of the semaphore. Keep braces out of keys built from input,
+or use them as a tag. Other Redis setups accept such keys.
+
+## Self-invocation
+
+The annotations work only on calls that go through the Spring proxy. A call on `this` from inside
+the same bean bypasses the proxy and runs without a lock or permit, exactly as with
+`@Transactional`.
+
+## Interface proxies
+
+Locksmith registers Spring's auto-proxy creator itself when the context has none, so the annotations
+work with or without `spring-boot-starter-aspectj` and AspectJ, and whatever `spring.aop.auto` and
+`spring.aop.proxy-target-class` say. With interface proxies (`spring.aop.proxy-target-class=false`
+and no AspectJ), a bean that implements an interface is reachable only through its interfaces. Put
+the annotation on the interface method, or on the method that implements an interface method. A
+method that is on no interface is not intercepted in that mode.
+
+## Return types that are rejected
+
+Startup fails with a `LocksmithConfigurationException` for an annotated method that returns a
+reactive type (`Mono`, `Flux`, any `org.reactivestreams.Publisher` or
+`java.util.concurrent.Flow.Publisher`), for a Kotlin `suspend` function, and for a `Future` or
+`CompletionStage`, such as `CompletableFuture` or `ForkJoinTask`, unless the method, or the class
+that declares it, is `@Async`. The work of those can outlive the method, and the lock is released
+when the method returns. With `@Async`, the lock covers the whole body on the worker thread, and the
+method must return `void`, Kotlin `Unit`, `Future` or `CompletableFuture`, the only types Spring's
+`@Async` supports; any other return type, such as `CompletionStage`, `ForkJoinTask`, a
+`CompletableFuture` subclass or `String`, fails startup, because Spring would fail every call. See
+[methods that return a future](With-other-Spring-annotations#async-and-methods-that-return-a-future).
+
+## Handlers in a parent context
+
+The startup check counts handler beans in the application context that holds the annotated bean
+only. A handler bean defined only in a parent context is not counted, so the startup fails with
+`found 0`. Define the handler in the same context.

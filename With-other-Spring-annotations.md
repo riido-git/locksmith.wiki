@@ -65,4 +65,5 @@ collection.
 
 - [Self-invocation](Limitations#self-invocation)
 - [Interface proxies](Limitations#interface-proxies)
+- [Spring Data repository fragments](Limitations#spring-data-repository-fragments)
 - [Return types that are rejected](Limitations#return-types-that-are-rejected)

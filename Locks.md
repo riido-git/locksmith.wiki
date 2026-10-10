@@ -67,6 +67,7 @@ The method's result is returned as usual; the WARN is the only signal.
 - [Renewal stops during a Redis outage or a JVM pause](Limitations#renewal-stops-during-a-redis-outage-or-a-jvm-pause)
 - [Redis eviction](Limitations#redis-eviction)
 - [Waiting is not first come, first served](Limitations#waiting-is-not-first-come-first-served)
+- [An interrupted wait can cost the next waiter its turn](Limitations#an-interrupted-wait-can-cost-the-next-waiter-its-turn)
 - [Read/write locks favour readers](Limitations#readwrite-locks-favour-readers)
 - [Many readers of one key slow Redis](Limitations#many-readers-of-one-key-slow-redis)
 - [Nested acquisitions of one key](Limitations#nested-acquisitions-of-one-key)

@@ -117,3 +117,4 @@ public class ReportService {
 
 - [Calls while Redis stalls](Limitations#calls-while-redis-stalls)
 - [Many keys waited on at once](Limitations#many-keys-waited-on-at-once)
+- [An interrupted wait can cost the next waiter its turn](Limitations#an-interrupted-wait-can-cost-the-next-waiter-its-turn)

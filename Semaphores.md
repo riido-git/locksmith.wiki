@@ -88,3 +88,4 @@ to the difference. Lock leases use Redis's own expiry and are not affected.
 - [Many keys waited on at once](Limitations#many-keys-waited-on-at-once)
 - [Redis eviction](Limitations#redis-eviction)
 - [Waiting is not first come, first served](Limitations#waiting-is-not-first-come-first-served)
+- [An interrupted wait can cost the next waiter its turn](Limitations#an-interrupted-wait-can-cost-the-next-waiter-its-turn)

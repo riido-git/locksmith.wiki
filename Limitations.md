@@ -49,7 +49,22 @@ Redis keeps no queue of waiters. When a lock or a permit is released, Redisson w
 each instance, and whoever reaches Redis first gets in. Within one instance, waiters get in in the
 order they started waiting. Across instances that order is not kept (in a test, the later of two
 waiting writers won 14 times out of 30), and a caller that arrives at that moment can get in ahead
-of every waiter.
+of every waiter. After an interrupted wait, the waiter woken can be the abandoned one; see the next
+section.
+
+## An interrupted wait can cost the next waiter its turn
+
+When an acquire is interrupted while it waits, for example by `Future.cancel(true)` or an executor's
+`shutdownNow()`, the first release of that key afterwards can wake the abandoned wait instead of a
+live one. Another call waiting on the same key in the same instance is then not woken: it keeps
+waiting although the lock or permit is free, and tries again only when a holder's lease would have
+ended or its own `waitTime` runs out, whichever comes first. If its `waitTime` runs out first, it
+gets "not acquired", so `onFailure` applies. A lock held without `leaseTime` has the 30-second
+watchdog timeout as its lease, and a permit has 5 minutes by default, so a shorter `waitTime` runs
+out first. Waiters in other instances get in as usual. In a test with a 5-second `waitTime`, such a
+waiter gave up after 5 seconds although the lock was released after 0.3 seconds; without the
+interrupt it got in after 0.3 seconds. Redisson 4.8.0 does the same on its own when a waiting
+`tryLockAsync` is cancelled. Avoid interrupting threads that wait for a lock or a permit.
 
 ## Read/write locks favour readers
 
@@ -105,9 +120,19 @@ the same bean bypasses the proxy and runs without a lock or permit, exactly as w
 Locksmith registers Spring's auto-proxy creator itself when the context has none, so the annotations
 work with or without `spring-boot-starter-aspectj` and AspectJ, and whatever `spring.aop.auto` and
 `spring.aop.proxy-target-class` say. With interface proxies (`spring.aop.proxy-target-class=false`
-and no AspectJ), a bean that implements an interface is reachable only through its interfaces. Put
-the annotation on the interface method, or on the method that implements an interface method. A
-method that is on no interface is not intercepted in that mode.
+and no AspectJ, or `spring.aop.auto=false` when nothing else, such as Spring Boot's transaction
+support, asks for class proxies), a bean that implements an interface is reachable only through its
+interfaces. Put the annotation on the interface method, or on the method that implements an
+interface method. A method that is on no interface is not intercepted in that mode.
+
+## Spring Data repository fragments
+
+A Spring Data repository hands a call to a fragment method on to the fragment's implementation,
+which is a Spring bean of its own. When the annotation sits on the fragment interface, the
+repository and that bean both carry it, so the call is coordinated twice. A lock is then taken again
+by the same thread, which is harmless, but a semaphore takes two permits: with `permits = "1"`,
+every such call fails. Put the annotation on the method in the repository interface, or on the
+method of the fragment's implementation class, instead; the call is then coordinated once.
 
 ## Return types that are rejected
 

@@ -19,5 +19,8 @@ requirements, the installation and a quick start. This wiki covers the rest, one
 - [Metrics](Metrics): the two Micrometer timers Locksmith records.
 - [Limitations](Limitations): what Locksmith does not guarantee, and what to do about it.
 
+[locksmith-demo](https://github.com/riido-git/locksmith-demo) is a Spring Boot app that shows every
+feature through REST endpoints, with tests, a stress test and a load test.
+
 Upgrading from 3.x: the migration table is in
 [CHANGELOG.md](https://github.com/riido-git/locksmith/blob/main/CHANGELOG.md).

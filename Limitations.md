@@ -138,7 +138,9 @@ method of the fragment's implementation class, instead; the call is then coordin
 
 Startup fails with a `LocksmithConfigurationException` for an annotated method that returns a
 reactive type (`Mono`, `Flux`, any `org.reactivestreams.Publisher` or
-`java.util.concurrent.Flow.Publisher`), for a Kotlin `suspend` function, and for a `Future` or
+`java.util.concurrent.Flow.Publisher`, Kotlin's `Flow` and `Deferred`, and any other type Spring's
+`ReactiveAdapterRegistry` adapts, such as RxJava's `Single`), for a Kotlin `suspend` function, and
+for a `Future` or
 `CompletionStage`, such as `CompletableFuture` or `ForkJoinTask`, unless the method, or the class
 that declares it, is `@Async`. The work of those can outlive the method, and the lock is released
 when the method returns. With `@Async`, the lock covers the whole body on the worker thread, and the
@@ -146,6 +148,25 @@ method must return `void`, Kotlin `Unit`, `Future` or `CompletableFuture`, the o
 `@Async` supports; any other return type, such as `CompletionStage`, `ForkJoinTask`, a
 `CompletableFuture` subclass or `String`, fails startup, because Spring would fail every call. See
 [methods that return a future](With-other-Spring-annotations#async-and-methods-that-return-a-future).
+
+Startup also fails for the return types Spring MVC runs after the method returns: `Callable`,
+`WebAsyncTask`, `DeferredResult`, `StreamingResponseBody`, and `ResponseBodyEmitter` with its
+subclasses such as `SseEmitter`, and a `ResponseEntity` of a `StreamingResponseBody`, an emitter, a
+`CompletionStage` or a reactive type. This holds on every bean, not only on controllers: a locked
+method that returns a `Callable` holds the lock while it builds the `Callable`, not while the
+`Callable` runs. Put the annotation on the method that does the work, such as a service method
+called inside the `Callable`. An `HttpEntity`, or a `ResponseEntity` of anything else, such as a
+`Callable`, starts: Spring MVC runs no work from it after the method returns.
+
+The check reads the declared return type, while Spring MVC goes by the value a handler actually
+returns. A handler declared to return `Object` that returns a `Callable` or an emitter starts, and
+its work runs after the lock is released. The same holds for a handler declared to return
+`ResponseEntity<?>`, `ResponseEntity<Object>` or a raw `ResponseEntity` whose body is an emitter, a
+`CompletionStage` or a reactive type. The same goes, on any bean, for any value whose work is still
+pending, such as a `Mono` or a future that has not completed, returned through a wider declared
+type. Locksmith logs one ERROR on each such call, naming the method, the returned type and the key,
+with a link to this section; the call still returns the value. Declare the exact type, so that
+startup refuses it, or put the annotation on the method that does the work.
 
 ## Handlers in a parent context
 

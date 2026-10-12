@@ -45,8 +45,9 @@ public CompletableFuture<Receipt> process(String orderId) {
 ```
 
 The lock is released when the method body returns. Work the body starts but does not wait for, such
-as a future it returns before that future completes, runs on without the lock. With `SKIP`, the
-caller's future completes with `null`.
+as a future it returns before that future completes, runs on without the lock; when the body
+returns such a future, Locksmith logs an ERROR. With `SKIP`, the caller's future completes with
+`null`.
 
 `Future` and `CompletableFuture` are the only future types Spring's `@Async` returns: it fails every
 call of a method declared to return `CompletionStage`, and a `CompletableFuture` subclass fails with
@@ -54,6 +55,13 @@ a `ClassCastException` after the method has run. For the same reason, an annotat
 that returns anything but `void`, Kotlin `Unit`, `Future` or `CompletableFuture` fails startup.
 `@Async` on a subclass does not count for a method the subclass inherits, although Spring would run
 that method asynchronously: put `@Async` on the method there.
+
+Spring MVC's own async return types are a different case. A locked handler that returns `Callable`,
+`WebAsyncTask`, `DeferredResult`, `StreamingResponseBody` or an emitter such as `SseEmitter` fails
+startup, with or without `@Async`: Spring MVC runs that work after the handler returns, when the
+lock is already released. Put the annotation on the method that does the work, such as a service
+method called inside the `Callable`. See
+[Return types that are rejected](Limitations#return-types-that-are-rejected).
 
 ## `@PostAuthorize` and `@PostFilter`
 

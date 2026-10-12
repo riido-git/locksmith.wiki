@@ -67,10 +67,11 @@ Locksmith checks every `@DistributedLock` and `@DistributedSemaphore` when its b
 method is not private, static or final, nor package-private in a class of another package or class
 loader than the bean's, which Spring's proxy never intercepts (in Kotlin, mark the class and the
 method `open`), the key is not blank and parses, every template variable exists, the durations parse
-and are in range, `permits` resolves to a positive integer, and `onFailure` and `handler` agree, with
-exactly one handler bean. A misconfiguration throws `LocksmithConfigurationException` naming the
-class, the method and the value, and the application context refresh fails, so the application does
-not start. For example:
+and are in range, `permits` resolves to a positive integer, `onFailure` and `handler` agree, with
+exactly one handler bean, and the return type does not let the work run after the lock or permit is
+released (see [Return types that are rejected](Limitations#return-types-that-are-rejected)). A
+misconfiguration throws `LocksmithConfigurationException` naming the class, the method and the
+value, and the application context refresh fails, so the application does not start. For example:
 
 ```
 @DistributedLock on com.example.OrderService.process: waitTime [5x] is not a duration such as 5s or PT5S
@@ -96,3 +97,7 @@ logging:
 
 WARN lines appear only for events an operator should see: a lease that ran out, a failed release,
 a failure to record the `locksmith.held` timer, Locksmith disabled or inactive.
+
+An ERROR line appears on each call of an annotated method that returns work still pending, which
+runs after the lock or permit is released; see
+[Return types that are rejected](Limitations#return-types-that-are-rejected).

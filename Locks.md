@@ -70,5 +70,6 @@ The method's result is returned as usual; the WARN is the only signal.
 - [An interrupted wait can cost the next waiter its turn](Limitations#an-interrupted-wait-can-cost-the-next-waiter-its-turn)
 - [Read/write locks favour readers](Limitations#readwrite-locks-favour-readers)
 - [Many readers of one key slow Redis](Limitations#many-readers-of-one-key-slow-redis)
+- [Redisson sends more renewal scripts than needed](Limitations#redisson-sends-more-renewal-scripts-than-needed)
 - [Nested acquisitions of one key](Limitations#nested-acquisitions-of-one-key)
 - [A lock stops overlap, not repeats](Limitations#a-lock-stops-overlap-not-repeats)

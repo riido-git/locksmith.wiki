@@ -24,16 +24,15 @@ times can be longer.
 An acquire with a `waitTime` listens on a Redis pub/sub channel for its key, and Redisson's defaults
 allow 250 such channels per instance (`subscriptionConnectionPoolSize` 50 times
 `subscriptionsPerConnection` 5). When more busy keys are waited on at once, or Redis answers slowly,
-an acquire can throw Redisson's `RedisTimeoutException` ("Unable to acquire subscription lock", or
-"Unable to acquire connection for subscription") instead of returning "not acquired", so
-`onFailure` does not apply. With Redisson's defaults, a lock or semaphore acquire throws once about
-5 to 9 seconds pass without a free channel; if its `waitTime` runs out first, a lock acquire throws
-then, and a semaphore acquire returns "not acquired". An acquire interrupted while waiting returns at
-once, but Redisson keeps its channel until the key is next released or expires, or the wait would
-have ended. For a lock, that is at most the watchdog timeout, 30 seconds by default, if the holder
-took the lock without `leaseTime`, and up to the rest of the holder's `leaseTime` otherwise.
-Interrupted waits therefore count against the limit for a while too. Raise the two settings if you
-wait on many keys at once.
+an acquire can throw Redisson's `RedisTimeoutException` ("Unable to acquire connection for
+subscription") instead of returning "not acquired", so `onFailure` does not apply. With Redisson's
+defaults, a lock or semaphore acquire throws once about 5 to 9 seconds pass without a free channel;
+if its `waitTime` runs out first, it returns "not acquired". An acquire interrupted while waiting
+returns at once, but Redisson keeps its channel until the key is next released or expires, or the
+wait would have ended. For a lock, that is at most the watchdog timeout, 30 seconds by default, if
+the holder took the lock without `leaseTime`, and up to the rest of the holder's `leaseTime`
+otherwise. Interrupted waits therefore count against the limit for a while too. Raise the two
+settings if you wait on many keys at once.
 
 ## Redis eviction
 
@@ -65,6 +64,28 @@ out first. Waiters in other instances get in as usual. In a test with a 5-second
 waiter gave up after 5 seconds although the lock was released after 0.3 seconds; without the
 interrupt it got in after 0.3 seconds. Redisson 4.8.0 does the same on its own when a waiting
 `tryLockAsync` is cancelled. Avoid interrupting threads that wait for a lock or a permit.
+
+## A permit wait that Redisson never ends
+
+Under contention, Redisson 4.8 can leave a permit acquire with a `waitTime` unanswered, when the
+wait time runs out at the moment a permit is released. In a test with 32 callers waiting 1 to 20 ms
+for one permit, that happened to 4 of about 86,000 acquires. Locksmith stops such a wait 30 seconds
+after its wait time has run out, logs one WARN (`Permit [...] wait did not end within 30000ms after
+its wait time of ...ms; ...`) and treats it as not acquired, so `onFailure` applies; the call
+returns 30 seconds late. Redisson keeps the semaphore's channel subscribed afterwards, which counts
+against the limit in [Many keys waited on at once](#many-keys-waited-on-at-once). An acquire
+without `waitTime` is not affected.
+
+## Redisson sends more renewal scripts than needed
+
+One script every 10 seconds renews all the locks without `leaseTime` that an instance holds.
+Redisson 4.0 to 4.8 start another renewal timer each time an instance goes from holding no such
+lock to holding one, and the earlier timers keep running while any such lock is held. An instance
+that takes locks one after another, such as a worker loop, therefore sends many more renewal
+scripts than it needs: in a test, one thread that held a lock for 100 ms at a time sent 150 renewal
+scripts per second after four minutes. No lock is lost by this. The extra timers end once the
+instance holds no such lock for 10 seconds, and a lock with a `leaseTime` is never renewed. While
+Redis does not answer, each of these timers logs its own `Can't update locks ... expiration` ERROR.
 
 ## Read/write locks favour readers
 
@@ -140,36 +161,54 @@ Startup fails with a `LocksmithConfigurationException` for an annotated method t
 reactive type (`Mono`, `Flux`, any `org.reactivestreams.Publisher` or
 `java.util.concurrent.Flow.Publisher`, Kotlin's `Flow` and `Deferred`, and any other type Spring's
 `ReactiveAdapterRegistry` adapts, such as RxJava's `Single`), for a Kotlin `suspend` function, and
-for a `Future` or
-`CompletionStage`, such as `CompletableFuture` or `ForkJoinTask`, unless the method, or the class
-that declares it, is `@Async`. The work of those can outlive the method, and the lock is released
-when the method returns. With `@Async`, the lock covers the whole body on the worker thread, and the
-method must return `void`, Kotlin `Unit`, `Future` or `CompletableFuture`, the only types Spring's
-`@Async` supports; any other return type, such as `CompletionStage`, `ForkJoinTask`, a
-`CompletableFuture` subclass or `String`, fails startup, because Spring would fail every call. See
+for a `Future`, a `CompletionStage`, such as `CompletableFuture` or `ForkJoinTask`, or a Kotlin
+`Job`, such as the one `launch` returns, unless the method or the bean's class is `@Async`. The
+work of those can outlive the method, and the lock is released when the method returns. With
+`@Async`, the lock covers the whole body on the worker thread, and the method must return `void`,
+Kotlin `Unit`, `Future` or `CompletableFuture`, the only types Spring's `@Async` supports; any
+other return type, such as `CompletionStage`, `ForkJoinTask`, a `CompletableFuture` subclass or
+`String`, fails startup, because Spring would fail every call. See
 [methods that return a future](With-other-Spring-annotations#async-and-methods-that-return-a-future).
 
 Startup also fails for the return types Spring MVC runs after the method returns: `Callable`,
-`WebAsyncTask`, `DeferredResult`, `StreamingResponseBody`, and `ResponseBodyEmitter` with its
-subclasses such as `SseEmitter`, and a `ResponseEntity` of a `StreamingResponseBody`, an emitter, a
-`CompletionStage` or a reactive type. This holds on every bean, not only on controllers: a locked
-method that returns a `Callable` holds the lock while it builds the `Callable`, not while the
-`Callable` runs. Put the annotation on the method that does the work, such as a service method
-called inside the `Callable`. An `HttpEntity`, or a `ResponseEntity` of anything else, such as a
-`Callable`, starts: Spring MVC runs no work from it after the method returns.
+`WebAsyncTask`, `DeferredResult`, `StreamingResponseBody`, `ResponseBodyEmitter` with its subclasses
+such as `SseEmitter`, a functional endpoint's `AsyncServerResponse`, or its `EntityResponse` of a
+`CompletionStage` or a reactive type, and a `ResponseEntity`, or a subclass of it, of a
+`StreamingResponseBody`, an emitter, a `CompletionStage` or a reactive type.
+This holds on every bean, not only on controllers: a locked method that returns a `Callable` holds
+the lock while it builds the `Callable`, not while the `Callable` runs. Put the annotation on the
+method that does the work, such as a service method called inside the `Callable`. An `HttpEntity`,
+or a `ResponseEntity` of anything else, such as a `Callable`, starts: Spring MVC runs no work from it
+after the method returns.
 
-The check reads the declared return type, while Spring MVC goes by the value a handler actually
-returns. A handler declared to return `Object` that returns a `Callable` or an emitter starts, and
-its work runs after the lock is released. The same holds for a handler declared to return
+The check reads the return type as Spring MVC does, with the type variables of the bean's class. A
+generic base controller's `ResponseEntity<T>`, in a controller that extends it with `SseEmitter` for
+`T`, fails startup like a `ResponseEntity<SseEmitter>`, and so does a `T` return type that the
+controller binds to one of the types above.
+
+Spring MVC goes by the value a handler actually returns, which a wider declared type hides. A
+handler declared to return `Object` that returns a `Callable` or an emitter starts, and its work
+runs after the lock is released. The same holds for a handler declared to return
 `ResponseEntity<?>`, `ResponseEntity<Object>` or a raw `ResponseEntity` whose body is an emitter, a
-`CompletionStage` or a reactive type. The same goes, on any bean, for any value whose work is still
-pending, such as a `Mono` or a future that has not completed, returned through a wider declared
-type. Locksmith logs one ERROR on each such call, naming the method, the returned type and the key,
-with a link to this section; the call still returns the value. Declare the exact type, so that
-startup refuses it, or put the annotation on the method that does the work.
+`CompletionStage` or a reactive type, and for a functional endpoint handler, which declares
+`ServerResponse`, that returns `ServerResponse.sse(...)`, a `stream(...)` response,
+`ServerResponse.async(...)` over work that has not completed, or a response whose body is a reactive
+type or a future that has not completed, such as `ServerResponse.ok().body(mono)`. The same goes, on
+any bean, for any
+value whose work is still pending, such as a `Mono`, or a future or a Kotlin `Job` that has not
+completed, returned through a wider declared type. Locksmith logs one ERROR on each such call,
+naming the method, the returned type and the key, with a link to this section; the call still
+returns the value. Declare the exact type, so that startup refuses it, or put the annotation on the
+method that does the work.
 
 ## Handlers in a parent context
 
 The startup check counts handler beans in the application context that holds the annotated bean
 only. A handler bean defined only in a parent context is not counted, so the startup fails with
 `found 0`. Define the handler in the same context.
+
+A lazy, prototype or scoped handler bean declared by its interface, such as
+`@Lazy @Bean LockFailureHandler audit()`, is not counted either: Spring cannot tell its class before
+it creates the bean, and the check does not create it. Declare such a handler with its class. With
+`spring.main.lazy-initialization=true` every bean is lazy, so this holds for every handler declared
+by its interface, and the failure comes when the annotated bean is first used.

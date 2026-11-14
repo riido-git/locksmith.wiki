@@ -45,8 +45,9 @@ Redis stores the count, and the annotation (or the `permits(int)` call) states i
 of a key in a JVM, and the first acquire with a different count, writes the count to Redis:
 
 - a semaphore that does not exist yet is created with that count;
-- a semaphore that has another count is changed to it, and Locksmith logs one INFO line:
-  `Semaphore [locksmith:semaphore:reports] permits changed from 5 to 8`.
+- a semaphore that has another count is changed to it, and Locksmith logs an INFO line:
+  `Semaphore [locksmith:semaphore:reports] permits changed from 5 to 8`. Callers that make their
+  first acquire of the key at the same moment can each log it.
 
 The last writer wins. Each JVM writes its count once per key, and again only when its own count
 changes.
@@ -61,7 +62,8 @@ count its own key, or read it from one property.
 
 The programmatic API is not checked either: two counts for one key from one instance overwrite each
 other at every switch, with one INFO line each time, and two such acquires at the same moment can
-leave the count in Redis wrong until a restart.
+leave Redis with the other count until that instance acquires with the other count again, or an
+instance restarts.
 
 During a rolling deploy that changes the count, an old instance that acquires the key for the first
 time after a new one did puts the old count back, and it stays there until an instance writes
@@ -89,3 +91,4 @@ to the difference. Lock leases use Redis's own expiry and are not affected.
 - [Redis eviction](Limitations#redis-eviction)
 - [Waiting is not first come, first served](Limitations#waiting-is-not-first-come-first-served)
 - [An interrupted wait can cost the next waiter its turn](Limitations#an-interrupted-wait-can-cost-the-next-waiter-its-turn)
+- [A permit wait that Redisson never ends](Limitations#a-permit-wait-that-redisson-never-ends)

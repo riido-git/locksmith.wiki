@@ -52,9 +52,13 @@ public class BusyOrderHandler implements LockFailureHandler {
 public OrderResult process(String orderId) { ... }
 ```
 
-`handler` names a type, and exactly one bean of that type must exist in the application context;
-Locksmith looks it up on the first failure and never instantiates it itself. `handler` is required
-with `HANDLER` and not allowed with the other policies. The handler receives:
+`handler` names a type, and exactly one bean of that type must exist in the application context: a
+`@Component`, a `@Bean` method that returns the class, a scoped proxy, or a bean that Spring
+advises, for example with `@Transactional`, under either proxy mode. A `@Bean` method that returns
+the handler interface works too, unless the bean is lazy, prototype or scoped; see
+[Handlers in a parent context](Limitations#handlers-in-a-parent-context). Locksmith looks the
+handler up on each failure and never instantiates it itself. `handler` is required with `HANDLER`
+and not allowed with the other policies. The handler receives:
 
 | Record | Components |
 |---|---|

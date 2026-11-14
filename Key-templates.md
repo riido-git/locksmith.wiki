@@ -20,7 +20,9 @@ Variables inside an island:
 - `#this`, the current element inside a selection or projection such as `.?[...]` or `.![...]`.
 
 There is no root object and there are no bean references: `#root` and `@myBean` are not available,
-and a template that uses either fails the startup.
+and a template that uses either fails the startup. `#root` fails also when a parameter is called
+`root`; refer to that parameter as `#p0`. `#this` outside a selection or projection fails the
+startup too.
 
 ## The Redis key
 

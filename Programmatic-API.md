@@ -80,11 +80,10 @@ public class ReportService {
 
 ## Threads
 
-- A lock belongs to the thread that acquired it, not to its handle. Until the handle is closed, that
-  thread takes the same key again at once, because the lock is reentrant. If you hand the handle to
-  another thread, do not acquire the same key on the acquiring thread until the handle is closed: a
-  pooled thread that serves the next request for that key would otherwise run it alongside the
-  first job.
+- Until a lock's handle is closed, the thread that acquired it takes the same key again at once,
+  because the lock is reentrant. If you hand the handle to another thread, do not acquire the same
+  key on the acquiring thread until the handle is closed: a pooled thread that serves the next
+  request for that key would otherwise run it alongside the first job.
 - A handle can be closed on any thread. `close()` waits for the release, even on an interrupted
   thread; on a Redisson I/O or timer thread it only starts the release, because waiting there can
   stall Redisson.
@@ -118,3 +117,5 @@ public class ReportService {
 - [Calls while Redis stalls](Limitations#calls-while-redis-stalls)
 - [Many keys waited on at once](Limitations#many-keys-waited-on-at-once)
 - [An interrupted wait can cost the next waiter its turn](Limitations#an-interrupted-wait-can-cost-the-next-waiter-its-turn)
+- [A permit wait that Redisson never ends](Limitations#a-permit-wait-that-redisson-never-ends)
+- [Redisson sends more renewal scripts than needed](Limitations#redisson-sends-more-renewal-scripts-than-needed)

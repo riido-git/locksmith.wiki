@@ -8,8 +8,11 @@ rest. Locksmith's advice runs at order `Ordered.LOWEST_PRECEDENCE - 1`:
   the locked method commits before the lock is released. Leave `@Transactional` at its default
   order: an order below `LOWEST_PRECEDENCE - 1` puts the transaction outside the lock, and the lock
   is then released before the commit.
-- `@Async`, and Spring Framework's `@Retryable` and `@ConcurrencyLimit`, always run outside
-  Locksmith, so each retry takes the lock again.
+- `@Async`, and Spring Framework's `@Retryable` and `@ConcurrencyLimit`, run outside Locksmith at
+  their default order, so each retry takes the lock again. An `order` on `@EnableAsync` or
+  `@EnableResilientMethods` that has Spring apply them first, such as `Ordered.HIGHEST_PRECEDENCE`,
+  puts them inside Locksmith instead: one lock is then held across all the retries, and an `@Async`
+  method's body runs after the lock is released. Leave both at their default order.
 
 ## Transactions
 
@@ -31,10 +34,10 @@ method of another bean that calls the locked method.
 
 ## `@Async` and methods that return a future
 
-A method that returns a future must be `@Async`, on the method or on the class that declares it,
-and declare `Future` or `CompletableFuture`; otherwise startup fails. Spring's `@Async` interceptor
-runs first, so Locksmith runs on the worker thread, and the lock and permit cover the whole method
-body:
+A method that returns a future must be `@Async`, on the method or on the bean's class, and declare
+`Future` or `CompletableFuture`; otherwise startup fails. At `@EnableAsync`'s default
+order, Spring's `@Async` interceptor runs first, so Locksmith runs on the worker thread, and the lock
+and permit cover the whole method body:
 
 ```java
 @Async
@@ -47,14 +50,16 @@ public CompletableFuture<Receipt> process(String orderId) {
 The lock is released when the method body returns. Work the body starts but does not wait for, such
 as a future it returns before that future completes, runs on without the lock; when the body
 returns such a future, Locksmith logs an ERROR. With `SKIP`, the caller's future completes with
-`null`.
+`null`. With an `order` on `@EnableAsync` that has Spring apply `@Async` first, such as
+`Ordered.HIGHEST_PRECEDENCE`, Locksmith runs outside it instead: it releases the lock as soon as the
+`@Async` proxy hands back its future, before the body runs, and logs that ERROR on every call.
 
 `Future` and `CompletableFuture` are the only future types Spring's `@Async` returns: it fails every
 call of a method declared to return `CompletionStage`, and a `CompletableFuture` subclass fails with
 a `ClassCastException` after the method has run. For the same reason, an annotated `@Async` method
 that returns anything but `void`, Kotlin `Unit`, `Future` or `CompletableFuture` fails startup.
-`@Async` on a subclass does not count for a method the subclass inherits, although Spring would run
-that method asynchronously: put `@Async` on the method there.
+`@Async` on the bean's class, on a superclass or on an interface of it counts for every method the
+bean inherits, as it does for Spring.
 
 Spring MVC's own async return types are a different case. A locked handler that returns `Callable`,
 `WebAsyncTask`, `DeferredResult`, `StreamingResponseBody` or an emitter such as `SseEmitter` fails

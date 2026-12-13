@@ -41,8 +41,14 @@ public class RedisConfig {
 **Startup line.** When Locksmith is active it logs one INFO line, for example:
 
 ```
-Locksmith enabled: key-prefix [locksmith:], semaphore lease-time PT5M, Spring Boot 4.1.1, Redisson 4.8.0
+Locksmith enabled: key-prefix [locksmith:], semaphore lease-time PT5M, Spring Boot 4.2.0, Redisson 4.9.0
 ```
+
+**Redisson older than 4.9.0.** Locksmith runs on any Redisson 4.x, but with one older than 4.9.0 it
+also logs one WARN at startup, for example
+`Redisson 4.8.0 is older than 4.9.0, which fixes Redisson defects in lock renewal and in waits that Locksmith can only partly work around. Upgrade Redisson to 4.9.0 or later.`
+[Limitations](Limitations) says what 4.9.0 fixes. Nothing is logged when the version cannot be
+read, as in a jar repackaged without Redisson's manifest.
 
 **No `RedissonClient` bean.** Locksmith registers itself only when a `RedissonClient` bean exists,
 whether it comes from Redisson's starter, from your own configuration or from another

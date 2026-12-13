@@ -8,6 +8,14 @@ the method keeps running. Another instance can then take the lock. The running m
 The release logs the same WARN as an [outrun fixed lease](Locks#lease-time), with `fixed lease none`
 in place of the lease, or `release failed` if Redis is still unreachable.
 
+In a Redis Cluster, one master that stops answering is enough to stop renewal on the others.
+Redisson renews all the locks an instance holds in one pass and ends the pass at the first call
+that fails, so the locks later in that pass, on healthy masters too, are not renewed either. In a
+test with three masters, Redisson's default settings and one master frozen for 40 seconds, 30 to 40
+of the 40 locks on the two healthy masters expired while held, with Redisson 4.8.0 and 4.9.0 alike.
+The same happens on a single server when the key of one held lock is overwritten with a value of
+another type. A lock with a `leaseTime` is not renewed, so this does not affect it.
+
 ## Calls while Redis stalls
 
 With Redisson's defaults (a 3-second timeout, 4 retries), a lock acquire or release blocks about 3
@@ -63,7 +71,20 @@ watchdog timeout as its lease, and a permit has 5 minutes by default, so a short
 out first. Waiters in other instances get in as usual. In a test with a 5-second `waitTime`, such a
 waiter gave up after 5 seconds although the lock was released after 0.3 seconds; without the
 interrupt it got in after 0.3 seconds. Redisson 4.8.0 does the same on its own when a waiting
-`tryLockAsync` is cancelled. Avoid interrupting threads that wait for a lock or a permit.
+`tryLockAsync` is cancelled. Redisson 4.9.0 fixes this: in tests with 4.9.0 the next waiter got in
+right after the release, for a lock and for a permit. With an older Redisson, avoid interrupting
+threads that wait for a lock or a permit.
+
+## A waiter behind a WRITE lock can miss its release
+
+When a `WRITE` lock is released just as a call in another instance starts to wait for the same key,
+as `READ` or `WRITE`, the waiting call can miss the release. It keeps waiting although the key is
+free, and tries again only when the holder's lease would have ended or its own `waitTime` runs out,
+whichever comes first. If its `waitTime` runs out first, it gets "not acquired", so `onFailure`
+applies. In a test that released the lock 0 to 5 ms after a 3-second wait began, this happened in
+about 1 round in 900, with Redisson 4.8.0 and 4.9.0 alike; behind a `READ` or a `REENTRANT` lock it
+did not happen in 1,000 rounds. It is reported to Redisson as
+[redisson#7492](https://github.com/redisson/redisson/issues/7492).
 
 ## A permit wait that Redisson never ends
 
@@ -74,7 +95,9 @@ after its wait time has run out, logs one WARN (`Permit [...] wait did not end w
 its wait time of ...ms; ...`) and treats it as not acquired, so `onFailure` applies; the call
 returns 30 seconds late. Redisson keeps the semaphore's channel subscribed afterwards, which counts
 against the limit in [Many keys waited on at once](#many-keys-waited-on-at-once). An acquire
-without `waitTime` is not affected.
+without `waitTime` is not affected. Redisson 4.9.0 fixes this: in a test of the same shape with
+4.9.0, none of about 419,000 acquires was left unanswered. Locksmith keeps its 30-second stop for
+older Redisson versions.
 
 ## Redisson sends more renewal scripts than needed
 
@@ -86,6 +109,8 @@ scripts than it needs: in a test, one thread that held a lock for 100 ms at a ti
 scripts per second after four minutes. No lock is lost by this. The extra timers end once the
 instance holds no such lock for 10 seconds, and a lock with a `leaseTime` is never renewed. While
 Redis does not answer, each of these timers logs its own `Can't update locks ... expiration` ERROR.
+Redisson 4.9.0 fixes this: in the same test it sent 23 renewal scripts in four minutes, against
+21,857 with 4.8.0.
 
 ## Read/write locks favour readers
 
@@ -110,9 +135,17 @@ expires while its method still runs, so another instance can take the key:
 - a `READ` lock taken inside a `WRITE` lock of the same key: once the `READ` lock is released, the
   `WRITE` lock is no longer renewed.
 
-Give every method that can nest on one key the same `leaseTime` setting, and do not take `READ`
-inside `WRITE` on one key. A `WRITE` inside a `READ` of the same key is never acquired: Redisson
-does not upgrade a read lock.
+Redisson 4.9.0 fixes both. With 4.9.0, a nested `leaseTime` inside an outer lock without one is
+ignored: the key is renewed for as long as either lock is held.
+
+With every Redisson version, a nested acquisition with a shorter `leaseTime` than the outer one
+shortens the outer lock: a `REENTRANT` key takes the nested lease at once, a `WRITE` key when the
+nested lock is released. In a test, an outer lease of 60 seconds became 1 second, and another
+instance took the key 1.3 seconds later. `READ` is not affected.
+
+Give every method that can nest on one key the same `leaseTime` setting, and with a Redisson older
+than 4.9.0 do not take `READ` inside `WRITE` on one key. A `WRITE` inside a `READ` of the same key
+is never acquired: Redisson does not upgrade a read lock.
 
 ## A lock stops overlap, not repeats
 
